@@ -12,6 +12,8 @@ const ATTENDANCE_SESSIONS = [
   { type: 'MORNING_SADHANA', label: 'Morning Sadhana', short: 'Morning' },
   { type: 'SEVA', label: 'Seva', short: 'Seva' },
   { type: 'SATSANG', label: 'Night Satsang', short: 'Satsang' },
+  { type: 'SEVAKS_MEETING', label: 'Sevaks Meeting', short: 'Sevaks Meeting' },
+  { type: 'MIXED_SEVA', label: 'Mixed Seva', short: 'Mixed Seva' },
 ] as const;
 
 type AttendanceType = typeof ATTENDANCE_SESSIONS[number]['type'];

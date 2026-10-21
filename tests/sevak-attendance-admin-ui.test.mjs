@@ -9,17 +9,33 @@ const previewStart = page.indexOf('function AttendanceAdminPreview');
 const previewEnd = page.indexOf('export default function SevakAttendancePage');
 const preview = page.slice(previewStart, previewEnd);
 
-test('Admin attendance management preview exposes the three requested panels without writes', () => {
+test('Admin attendance management preserves its panels and connects supported assignments to Supabase', () => {
   assert.notEqual(previewStart, -1);
   assert.ok(previewEnd > previewStart);
   for (const label of ['Manage Sevaks', 'Manage Group Leaders', 'Manage Common Attendance Team']) {
     assert.ok(preview.includes(label));
   }
-  assert.match(preview, /Assign department · Preview only/);
-  assert.match(preview, /Preview Group Leader change/);
-  assert.match(preview, /Save team · Preview only/);
+  assert.match(preview, /onAssignDepartment\(selectedSevak\.id, departmentId\)/);
+  assert.match(preview, /onAssignGroupLeader\(leaderDraft, leaderDepartmentId\)/);
+  assert.match(preview, /Assign department/);
+  assert.match(preview, /Assign Group Leader/);
+  assert.match(preview, /no table or RLS policy for these five member slots/);
+  assert.match(page, /updateSevakDepartment\(supabase, profileId, departmentId\)/);
+  assert.match(page, /createGroupLeaderAssignment\(supabase, userId, departmentId\)/);
+  assert.match(page, /setMessage\(`Department assignment saved[\s\S]*?refreshAll\(\)/);
+  assert.match(page, /setMessage\(`Group Leader assignment saved[\s\S]*?refreshAll\(\)/);
+  assert.match(page, /Loading administration data from Supabase/);
+  assert.match(page, /Saving department…/);
+  assert.match(page, /Saving assignment…/);
   assert.match(preview, /from\('sevak_profiles'\)\.select\('id, auth_user_id'\)/);
-  assert.doesNotMatch(preview, /\.\s*(?:insert|update|delete|upsert)\s*\(|supabase\.rpc\s*\(/);
+  assert.match(page, /supabase\.from\('sevak_profiles'\)[\s\S]*?select\('id, auth_user_id'\)/);
+});
+
+test('confirmed assignment writes trigger a Supabase reload and database errors stay on the error path', () => {
+  assert.match(page, /const refreshAll = \(\) => setRefreshKey\(\(key\) => key \+ 1\)/);
+  assert.match(page, /\}, \[authReady, session, view, refreshKey\]\)/);
+  assert.match(page, /if \(error \|\| !data\) \{[\s\S]*?setActionError\([\s\S]*?return false;[\s\S]*?\}[\s\S]*?setMessage\(`Department assignment saved[\s\S]*?refreshAll\(\)/);
+  assert.match(page, /if \(error \|\| !data\) \{[\s\S]*?setActionError\([\s\S]*?return false;[\s\S]*?\}[\s\S]*?setMessage\(`Group Leader assignment saved[\s\S]*?refreshAll\(\)/);
 });
 
 test('common attendance preview offers five distinct member slots and one selectable manager', () => {

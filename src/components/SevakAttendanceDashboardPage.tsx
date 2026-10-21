@@ -189,12 +189,12 @@ export default function SevakAttendanceDashboardPage({ session, workspace = fals
   }));
   const maxAbsences = Math.max(1, ...weekdayAbsences.map((day) => day.count));
 
-  if (overview) return <SevakLayout session={session} pathname="/sevak-attendance/dashboard">
-    <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-800 sm:px-8 sm:py-12">
+  if (overview) return <SevakLayout session={session} pathname="/sevak-attendance" referenceShell>
+    <main className="min-h-screen bg-[#f8f7f3] px-5 py-10 text-[#263238] sm:px-8 sm:py-14">
       <div className="mx-auto max-w-7xl space-y-6">
         <header className="flex flex-wrap items-end justify-between gap-4">
-          <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-700">Central HRMS · Attendance</p><h1 className="mt-2 text-3xl font-semibold tracking-tight text-[#101c32]">Attendance Dashboard</h1><p className="mt-2 text-sm text-slate-500">Monthly overview · {rangeText}</p></div>
-          <a href="/sevak-attendance/reports" className="rounded-lg bg-[#101c32] px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-700">Open detailed reports</a>
+          <div><p className="text-xs font-semibold uppercase tracking-[0.24em] text-[#a57d31]">Sevak Attendance System</p><h1 className="mt-2 text-3xl font-semibold tracking-tight text-[#263238]">Attendance Dashboard</h1><p className="mt-2 text-sm text-[#68787c]">Monthly overview · {rangeText}</p></div>
+          <a href="/sevak-attendance/reports" className="rounded-lg bg-[#bd8d36] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#a77825]">Open detailed reports</a>
         </header>
         {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
         <section aria-label="Monthly attendance summary" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

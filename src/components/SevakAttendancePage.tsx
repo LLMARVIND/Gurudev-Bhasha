@@ -4,6 +4,7 @@ import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../supabase';
 import SevakLayout from './SevakLayout';
 import { isLegacySamplePhotoPath, resolveSevakProfilePhotoUrl } from '../utils/sevakProfilePhoto.mjs';
+import { createGroupLeaderAssignment, updateSevakDepartment } from '../utils/attendanceAdministration.mjs';
 
 // Temporary local portraits for the five test rows only. These do not update
 // `profile_picture` or replace profile data stored in Supabase.
@@ -170,10 +171,14 @@ function errorMessage(error: { message: string; code?: string }) {
 
 type AdminManagementTab = 'sevaks' | 'leaders' | 'common';
 
-function AttendanceAdminPreview({ profiles, departments, groupLeaderAssignments }: {
+function AttendanceAdminPreview({ profiles, departments, groupLeaderAssignments, loading, saving, onAssignDepartment, onAssignGroupLeader }: {
   profiles: SevakProfile[];
   departments: SevakDepartment[];
   groupLeaderAssignments: GroupLeaderAssignment[];
+  loading: boolean;
+  saving: boolean;
+  onAssignDepartment: (profileId: string, departmentId: string) => Promise<boolean>;
+  onAssignGroupLeader: (userId: string, departmentId: string) => Promise<boolean>;
 }) {
   const [activeTab, setActiveTab] = useState<AdminManagementTab>('sevaks');
   const [search, setSearch] = useState('');
@@ -183,8 +188,15 @@ function AttendanceAdminPreview({ profiles, departments, groupLeaderAssignments 
   const [leaderDraft, setLeaderDraft] = useState('');
   const [commonMembers, setCommonMembers] = useState<string[]>(['', '', '', '', '']);
   const [managerSlot, setManagerSlot] = useState(0);
+  const [commonAttendanceTypes, setCommonAttendanceTypes] = useState<string[]>(['MORNING_SADHANA', 'SEVAKS_MEETING', 'SATSANG']);
+  const [loadingCommonSettings, setLoadingCommonSettings] = useState(true);
+  const [savingCommonSettings, setSavingCommonSettings] = useState(false);
+  const [commonSettingsError, setCommonSettingsError] = useState('');
+  const [commonSettingsMessage, setCommonSettingsMessage] = useState('');
   const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
   const [linkedAuthUsers, setLinkedAuthUsers] = useState<Record<string, string>>({});
+  const [loadingLinkedUsers, setLoadingLinkedUsers] = useState(true);
+  const [linkedUsersError, setLinkedUsersError] = useState('');
 
   const matchingProfiles = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -198,10 +210,16 @@ function AttendanceAdminPreview({ profiles, departments, groupLeaderAssignments 
 
   useEffect(() => {
     let active = true;
-    void supabase.from('sevak_profiles').select('id, auth_user_id').not('auth_user_id', 'is', null)
-      .then(({ data }) => {
-        if (!active || !data) return;
-        setLinkedAuthUsers(Object.fromEntries(data.filter((row) => row.auth_user_id).map((row) => [row.id, row.auth_user_id as string])));
+    void Promise.resolve(supabase.from('sevak_profiles').select('id, auth_user_id').not('auth_user_id', 'is', null))
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) setLinkedUsersError(`Linked Sevak accounts could not be loaded: ${errorMessage(error)}`);
+        else setLinkedAuthUsers(Object.fromEntries((data ?? []).filter((row) => row.auth_user_id).map((row) => [row.id, row.auth_user_id as string])));
+        setLoadingLinkedUsers(false);
+      }).catch((error: unknown) => {
+        if (!active) return;
+        setLinkedUsersError(`Linked Sevak accounts could not be loaded: ${error instanceof Error ? error.message : 'Check your connection and retry.'}`);
+        setLoadingLinkedUsers(false);
       });
     return () => { active = false; };
   }, []);
@@ -209,6 +227,34 @@ function AttendanceAdminPreview({ profiles, departments, groupLeaderAssignments 
   useEffect(() => {
     if (!selectedSevakId && matchingProfiles[0]) setSelectedSevakId(matchingProfiles[0].id);
   }, [selectedSevakId, matchingProfiles]);
+
+  useEffect(() => {
+    let active = true;
+    const db = supabase as unknown as { from: (table: string) => any };
+    void db.from('sevak_common_attendance_team_settings')
+      .select('member_1, member_2, member_3, member_4, member_5, manager_profile_id, attendance_types')
+      .eq('singleton', true)
+      .maybeSingle()
+      .then(({ data, error }: { data: { member_1: string | null; member_2: string | null; member_3: string | null; member_4: string | null; member_5: string | null; manager_profile_id: string | null; attendance_types: string[] } | null; error: { message: string } | null }) => {
+        if (!active) return;
+        if (error) {
+          setCommonSettingsError(`Could not load saved Common Attendance Team settings: ${error.message}`);
+        } else if (data) {
+          const members = [data.member_1, data.member_2, data.member_3, data.member_4, data.member_5].map((id) => id ?? '');
+          setCommonMembers(members);
+          const savedManagerSlot = members.findIndex((id) => id && id === data.manager_profile_id);
+          setManagerSlot(savedManagerSlot >= 0 ? savedManagerSlot : 0);
+          setCommonAttendanceTypes(data.attendance_types ?? ['MORNING_SADHANA', 'SEVAKS_MEETING', 'SATSANG']);
+        }
+        setLoadingCommonSettings(false);
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setCommonSettingsError(`Could not load saved Common Attendance Team settings: ${error instanceof Error ? error.message : String(error)}`);
+        setLoadingCommonSettings(false);
+      });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -231,7 +277,60 @@ function AttendanceAdminPreview({ profiles, departments, groupLeaderAssignments 
     setCommonMembers((current) => current.map((id, index) => index === slot ? profileId : id));
   };
 
-  const previewOnly = <p className="mt-4 rounded-lg border border-dashed border-[#cbb782] bg-slate-50 px-3 py-2 text-xs leading-5 text-[#78591d]">UI preview only — changes are not saved.</p>;
+  const saveCommonAttendanceSettings = async () => {
+    const selectedMembers = commonMembers.filter(Boolean);
+    if (commonMembers.some((id) => !id)) {
+      setCommonSettingsError('Select all five Common Attendance Team members before saving.');
+      setCommonSettingsMessage('');
+      return;
+    }
+    if (new Set(selectedMembers).size !== 5) {
+      setCommonSettingsError('Select five different members.');
+      setCommonSettingsMessage('');
+      return;
+    }
+    if (!commonMembers[managerSlot]) {
+      setCommonSettingsError('Choose one of the five selected members as the manager.');
+      setCommonSettingsMessage('');
+      return;
+    }
+    if (commonAttendanceTypes.length === 0) {
+      setCommonSettingsError('Select at least one attendance session type.');
+      setCommonSettingsMessage('');
+      return;
+    }
+
+    setSavingCommonSettings(true);
+    setCommonSettingsError('');
+    setCommonSettingsMessage('');
+    const db = supabase as unknown as { from: (table: string) => any };
+    const payload = {
+      member_1: commonMembers[0],
+      member_2: commonMembers[1],
+      member_3: commonMembers[2],
+      member_4: commonMembers[3],
+      member_5: commonMembers[4],
+      manager_profile_id: commonMembers[managerSlot],
+      attendance_types: commonAttendanceTypes,
+      updated_at: new Date().toISOString(),
+    };
+    const { data, error } = await db.from('sevak_common_attendance_team_settings')
+      .update(payload)
+      .eq('singleton', true)
+      .select('member_1, member_2, member_3, member_4, member_5, manager_profile_id, attendance_types')
+      .single();
+    setSavingCommonSettings(false);
+    if (error || !data) {
+      setCommonSettingsError(`Common Attendance Team could not be saved: ${error?.message ?? 'Supabase did not confirm the saved row.'}`);
+      return;
+    }
+    const savedMembers = [data.member_1, data.member_2, data.member_3, data.member_4, data.member_5].map((id: string | null) => id ?? '');
+    setCommonMembers(savedMembers);
+    const savedManagerSlot = savedMembers.findIndex((id: string) => id && id === data.manager_profile_id);
+    setManagerSlot(savedManagerSlot >= 0 ? savedManagerSlot : 0);
+    setCommonAttendanceTypes(data.attendance_types ?? []);
+    setCommonSettingsMessage('Common Attendance Team settings saved successfully.');
+  };
 
   return (
     <section aria-labelledby="attendance-admin-tools-heading" className="mt-8 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
@@ -250,6 +349,8 @@ function AttendanceAdminPreview({ profiles, departments, groupLeaderAssignments 
           </button>
         ))}
       </div>
+
+      {loading && <p role="status" className="mt-4 text-sm text-[#66777d]">Loading administration data from Supabase…</p>}
 
       <div role="tabpanel" className="mt-5">
         {activeTab === 'sevaks' && (
@@ -280,8 +381,7 @@ function AttendanceAdminPreview({ profiles, departments, groupLeaderAssignments 
                     {activeDepartments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
                   </select>
                 </label>
-                <button type="button" disabled className="mt-3 min-h-10 w-full rounded-lg bg-[#bd8d36] px-4 py-2 text-sm font-semibold text-white opacity-50">Assign department · Preview only</button>
-                {previewOnly}
+                <button type="button" disabled={loading || saving || !selectedSevak || !(departmentDraft || selectedSevak?.department_id) || (departmentDraft || selectedSevak?.department_id) === selectedSevak?.department_id} onClick={() => { const departmentId = departmentDraft || selectedSevak?.department_id; if (selectedSevak && departmentId) void onAssignDepartment(selectedSevak.id, departmentId).then((saved) => { if (saved) setDepartmentDraft(departmentId); }); }} className="mt-3 min-h-10 w-full rounded-lg bg-[#bd8d36] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving ? 'Saving department…' : 'Assign department'}</button>
               </div>
             </div>
           </div>
@@ -310,12 +410,13 @@ function AttendanceAdminPreview({ profiles, departments, groupLeaderAssignments 
                   {linkedUsers.map((profile) => <option key={profile.id} value={linkedAuthUsers[profile.id]}>{profile.name} · {profile.sevak_id}</option>)}
                 </select>
               </label>
-              <button type="button" disabled className="mt-3 min-h-10 rounded-lg bg-[#bd8d36] px-4 py-2 text-sm font-semibold text-white opacity-50">Preview Group Leader change</button>
-              {previewOnly}
+              <button type="button" disabled={loading || saving || !leaderDepartmentId || !leaderDraft || loadingLinkedUsers || Boolean(linkedUsersError)} onClick={() => { if (leaderDraft && leaderDepartmentId) void onAssignGroupLeader(leaderDraft, leaderDepartmentId); }} className="mt-3 min-h-10 rounded-lg bg-[#bd8d36] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving ? 'Saving assignment…' : 'Assign Group Leader'}</button>
+              {loadingLinkedUsers && <p role="status" className="mt-3 text-xs text-[#66777d]">Loading linked Supabase accounts…</p>}
+              {linkedUsersError && <p role="alert" className="mt-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{linkedUsersError}</p>}
             </div>
             <aside className="h-fit rounded-xl border border-[#d8e6e2] bg-[#f1f6f4] p-4 text-sm leading-6 text-[#42665f]">
               <h3 className="font-semibold">Department attendance scope</h3>
-              <p className="mt-2">A Group Leader records and reviews attendance only for Sevaks in their authorized department. This preview does not change role assignments or department permissions.</p>
+              <p className="mt-2">A Group Leader records and reviews attendance only for Sevaks in their authorized department. Assignments are saved to the existing role table and remain subject to Supabase RLS.</p>
             </aside>
           </div>
         )}
@@ -337,12 +438,21 @@ function AttendanceAdminPreview({ profiles, departments, groupLeaderAssignments 
                 </div>;
               })}
             </div>
-            <div className="mt-4 flex flex-wrap gap-2" aria-label="Common attendance types">
-              {['Morning Group Sadhana', 'Common Meeting', 'Satsang'].map((type) => <span key={type} className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-[#485a61]">{type}</span>)}
-            </div>
+            <fieldset className="mt-4 rounded-xl border border-slate-200 p-3" aria-label="Common attendance types">
+              <legend className="px-1 text-xs font-semibold text-[#485a61]">Attendance session types</legend>
+              <div className="flex flex-wrap gap-4">
+                {([
+                  ['MORNING_SADHANA', 'Morning Group Sadhana'],
+                  ['SEVAKS_MEETING', 'Common Meeting'],
+                  ['SATSANG', 'Satsang'],
+                ] as const).map(([value, label]) => <label key={value} className="flex items-center gap-2 text-sm text-[#485a61]"><input type="checkbox" checked={commonAttendanceTypes.includes(value)} onChange={(event) => setCommonAttendanceTypes((current) => event.target.checked ? [...current, value] : current.filter((item) => item !== value))} />{label}</label>)}
+              </div>
+            </fieldset>
             <p className="mt-3 text-xs text-[#66777d]">Select five different members. Exactly one selected slot is marked Manager; the remaining four are Members.</p>
-            <button type="button" disabled className="mt-4 min-h-10 rounded-lg bg-[#bd8d36] px-4 py-2 text-sm font-semibold text-white opacity-50">Save team · Preview only</button>
-            {previewOnly}
+            {loadingCommonSettings && <p role="status" className="mt-3 text-sm text-[#66777d]">Loading saved team settings…</p>}
+            {commonSettingsError && <p role="alert" className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{commonSettingsError}</p>}
+            {commonSettingsMessage && <p role="status" className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{commonSettingsMessage}</p>}
+            <button type="button" onClick={() => void saveCommonAttendanceSettings()} disabled={loadingCommonSettings || savingCommonSettings || loading || !commonMembers.every(Boolean) || new Set(commonMembers).size !== 5 || commonAttendanceTypes.length === 0} className="mt-4 min-h-11 rounded-lg bg-[#bd8d36] px-5 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">{savingCommonSettings ? 'Saving team settings…' : 'Save Common Attendance Team'}</button>
           </div>
         )}
       </div>
@@ -781,6 +891,54 @@ export default function SevakAttendancePage({ shellSession, view = 'profiles' }:
 
   const refreshAll = () => setRefreshKey((key) => key + 1);
 
+  const assignAdminDepartment = async (profileId: string, departmentId: string) => {
+    if (!isAdmin || !session) {
+      setActionError('Only a trusted Sevak administrator can assign profile departments.');
+      return false;
+    }
+    if (!departments.some((department) => department.id === departmentId && department.is_active)) {
+      setActionError('Choose an active department before saving.');
+      return false;
+    }
+    setSavingManagement(true);
+    setActionError('');
+    setMessage('');
+    const { data, error } = await updateSevakDepartment(supabase, profileId, departmentId);
+    setSavingManagement(false);
+    if (error || !data) {
+      setActionError(`Department assignment could not be saved: ${error ? errorMessage(error) : 'Supabase did not confirm the update.'}`);
+      return false;
+    }
+    setMessage(`Department assignment saved for ${profiles.find((profile) => profile.id === data.id)?.name ?? 'the Sevak'}. Reloading saved data…`);
+    refreshAll();
+    return true;
+  };
+
+  const assignAdminGroupLeader = async (userId: string, departmentId: string) => {
+    if (!isAdmin || !session) {
+      setActionError('Only a trusted Sevak administrator can assign Group Leaders.');
+      return false;
+    }
+    if (!departments.some((department) => department.id === departmentId && department.is_active)) {
+      setActionError('Choose an active department before saving.');
+      return false;
+    }
+    setSavingManagement(true);
+    setActionError('');
+    setMessage('');
+    const { data, error } = await createGroupLeaderAssignment(supabase, userId, departmentId);
+    setSavingManagement(false);
+    if (error || !data) {
+      setActionError(error?.code === '23505'
+        ? 'That user is already a Group Leader for this department.'
+        : `Group Leader assignment could not be saved: ${error ? errorMessage(error) : 'Supabase did not confirm the assignment.'}`);
+      return false;
+    }
+    setMessage(`Group Leader assignment saved for ${departments.find((department) => department.id === data.department_id)?.name ?? 'the selected department'}. Reloading saved data…`);
+    refreshAll();
+    return true;
+  };
+
   const exportReport = () => {
     const quote = (value: string | number) => `"${String(value).replaceAll('"', '""')}"`;
     const rows = [
@@ -1158,7 +1316,7 @@ export default function SevakAttendancePage({ shellSession, view = 'profiles' }:
 
 
 
-      {view === 'administration' && isAdmin && <AttendanceAdminPreview profiles={profiles} departments={departments} groupLeaderAssignments={groupLeaderAssignments} />}
+      {view === 'administration' && isAdmin && <AttendanceAdminPreview profiles={profiles} departments={departments} groupLeaderAssignments={groupLeaderAssignments} loading={loading} saving={savingManagement} onAssignDepartment={assignAdminDepartment} onAssignGroupLeader={assignAdminGroupLeader} />}
 
       {view === 'profiles' && isAdmin && (
         <section aria-labelledby="sevak-approval-heading" className="mb-5 rounded-2xl border border-slate-200 bg-white p-5 sm:p-7">

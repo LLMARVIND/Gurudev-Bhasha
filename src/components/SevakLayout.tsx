@@ -5,7 +5,7 @@ import { CalendarCheck2, ClipboardList, FileHeart, HeartHandshake, Menu, UserRou
 import { supabase } from '../supabase';
 import AttendanceWorkspaceLayout from './AttendanceWorkspaceLayout';
 
-interface SevakLayoutProps { session?: Session; pathname: string; children: ReactNode }
+interface SevakLayoutProps { session?: Session; pathname: string; children: ReactNode; referenceShell?: boolean }
 
 const features = [
   { title: 'Attendance', href: '/sevak-attendance', icon: CalendarCheck2 },
@@ -14,7 +14,7 @@ const features = [
   { title: 'Sevak Profile', href: '/sevak/my-profile', icon: UserRound },
 ];
 
-export default function SevakLayout({ session, pathname, children }: SevakLayoutProps) {
+export default function SevakLayout({ session, pathname, children, referenceShell = false }: SevakLayoutProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const metadata = session?.user.user_metadata ?? {};
@@ -27,7 +27,7 @@ export default function SevakLayout({ session, pathname, children }: SevakLayout
     if (error) console.error('Unable to log out:', error.message);
   };
 
-  if (pathname.startsWith('/sevak-attendance')) {
+  if (pathname.startsWith('/sevak-attendance') && !referenceShell) {
     return <AttendanceWorkspaceLayout session={session} pathname={pathname}>{children}</AttendanceWorkspaceLayout>;
   }
 
