@@ -11,5 +11,8 @@ services:
       PORT: 3001
       SUPABASE_URL: ${VITE_SUPABASE_URL}
       SUPABASE_PUBLISHABLE_KEY: ${VITE_SUPABASE_PUBLISHABLE_KEY}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
+      SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY:-}
     volumes:
       - ./public/sample-sevak:/app/public/sample-sevak
+      - ./private:/app/private

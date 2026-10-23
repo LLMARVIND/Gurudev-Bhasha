@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import {defineConfig, loadEnv} from 'vite';
 import {createSevakPhotoRouter} from './server/photo-upload.mjs';
+import {createTestAccountRouter} from './server/test-account-router.mjs';
 
 export default defineConfig(({mode}) => {
   const env = loadEnv(mode, process.cwd(), '');
@@ -14,10 +15,22 @@ export default defineConfig(({mode}) => {
           supabaseUrl: env.VITE_SUPABASE_URL || '',
           publishableKey: env.VITE_SUPABASE_PUBLISHABLE_KEY || env.VITE_SUPABASE_ANON_KEY || '',
         });
+        const testAccountApi = createTestAccountRouter({
+          supabaseUrl: env.VITE_SUPABASE_URL || env.SUPABASE_URL || '',
+          publishableKey: env.VITE_SUPABASE_PUBLISHABLE_KEY || env.VITE_SUPABASE_ANON_KEY || env.SUPABASE_PUBLISHABLE_KEY || '',
+          serviceKey: env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_SECRET_KEY || '',
+          csvPath: path.resolve(process.cwd(), 'private', 'hrms-test-accounts.csv'),
+          sampleCsvPath: path.resolve(process.cwd(), 'roopantaran-50-sevak-sample.csv'),
+        });
         const invokeApi = api as unknown as (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse, next: (error?: Error) => void) => void;
+        const invokeTestAccountApi = testAccountApi as unknown as (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse, next: (error?: Error) => void) => void;
         server.middlewares.use((req, res, next) => {
           if (!req.url?.startsWith('/api/sevak-profile-photo')) return next();
           invokeApi(req, res, next);
+        });
+        server.middlewares.use((req, res, next) => {
+          if (!req.url?.startsWith('/api/admin/test-accounts/')) return next();
+          invokeTestAccountApi(req, res, next);
         });
       },
     }],

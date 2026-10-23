@@ -5,6 +5,7 @@ import { supabase } from '../supabase';
 import SevakLayout from './SevakLayout';
 import { isLegacySamplePhotoPath, resolveSevakProfilePhotoUrl } from '../utils/sevakProfilePhoto.mjs';
 import { createGroupLeaderAssignment, updateSevakDepartment } from '../utils/attendanceAdministration.mjs';
+import TestAccountSetupPanel from './TestAccountSetupPanel';
 
 // Temporary local portraits for the five test rows only. These do not update
 // `profile_picture` or replace profile data stored in Supabase.
@@ -169,14 +170,15 @@ function errorMessage(error: { message: string; code?: string }) {
   return error.message;
 }
 
-type AdminManagementTab = 'sevaks' | 'leaders' | 'common';
+type AdminManagementTab = 'sevaks' | 'leaders' | 'common' | 'test-accounts';
 
-function AttendanceAdminPreview({ profiles, departments, groupLeaderAssignments, loading, saving, onAssignDepartment, onAssignGroupLeader }: {
+function AttendanceAdminPreview({ profiles, departments, groupLeaderAssignments, loading, saving, session, onAssignDepartment, onAssignGroupLeader }: {
   profiles: SevakProfile[];
   departments: SevakDepartment[];
   groupLeaderAssignments: GroupLeaderAssignment[];
   loading: boolean;
   saving: boolean;
+  session: Session | null;
   onAssignDepartment: (profileId: string, departmentId: string) => Promise<boolean>;
   onAssignGroupLeader: (userId: string, departmentId: string) => Promise<boolean>;
 }) {
@@ -258,7 +260,7 @@ function AttendanceAdminPreview({ profiles, departments, groupLeaderAssignments,
 
   useEffect(() => {
     let active = true;
-    const profilesWithPhotos = matchingProfiles.filter((profile) => profile.profile_picture);
+    const profilesWithPhotos = profiles.filter((profile) => profile.profile_picture);
     void Promise.all(profilesWithPhotos.map(async (profile) => {
       try {
         return [profile.id, await resolveSevakProfilePhotoUrl(supabase.storage, profile.profile_picture as string)] as const;
@@ -271,7 +273,7 @@ function AttendanceAdminPreview({ profiles, departments, groupLeaderAssignments,
       setPhotoUrls((current) => ({ ...current, ...Object.fromEntries(results.filter((entry) => entry !== null)) }));
     });
     return () => { active = false; };
-  }, [matchingProfiles]);
+  }, [profiles]);
 
   const chooseCommonMember = (slot: number, profileId: string) => {
     setCommonMembers((current) => current.map((id, index) => index === slot ? profileId : id));
@@ -338,11 +340,12 @@ function AttendanceAdminPreview({ profiles, departments, groupLeaderAssignments,
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#a57d31]">Administrator tools</p>
         <h2 id="attendance-admin-tools-heading" className="mt-2 text-xl font-semibold text-[#263238]">Attendance team management</h2>
       </div>
-      <div role="tablist" aria-label="Attendance team management sections" className="grid gap-2 sm:grid-cols-3">
+      <div role="tablist" aria-label="Attendance team management sections" className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
         {([
           ['sevaks', 'Manage Sevaks'],
           ['leaders', 'Manage Group Leaders'],
           ['common', 'Manage Common Attendance Team'],
+          ['test-accounts', 'Test Account Setup'],
         ] as const).map(([tab, label]) => (
           <button key={tab} type="button" role="tab" aria-selected={activeTab === tab} onClick={() => setActiveTab(tab)} className={`min-h-11 rounded-xl border px-3 py-2 text-sm font-semibold transition ${activeTab === tab ? 'border-[#bd8d36] bg-[#f4efe3] text-[#78591d]' : 'border-slate-200 bg-white text-[#485a61] hover:bg-slate-50'}`}>
             {label}
@@ -388,7 +391,25 @@ function AttendanceAdminPreview({ profiles, departments, groupLeaderAssignments,
         )}
 
         {activeTab === 'leaders' && (
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div>
+            <h3 className="font-semibold text-[#344b51]">Department Team Leaders</h3>
+            <p className="mt-1 text-sm text-[#66777d]">Current assignments from Supabase, matched to each linked Sevak profile.</p>
+            {loadingLinkedUsers && <p role="status" className="mt-3 text-sm text-[#66777d]">Loading team leader profiles…</p>}
+            {linkedUsersError && <p role="alert" className="mt-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">Team leader details could not be loaded: {linkedUsersError}</p>}
+            {!loadingLinkedUsers && !linkedUsersError && <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {departments.map((department) => {
+                const assignments = groupLeaderAssignments.filter((assignment) => assignment.department_id === department.id);
+                const leaders = assignments.map((assignment) => ({ assignment, profile: profiles.find((profile) => linkedAuthUsers[profile.id] === assignment.user_id) })).filter((item) => item.profile);
+                return <article key={department.id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#a57d31]">{department.name}</p>
+                  {leaders.length ? <div className="mt-3 space-y-3">{leaders.map(({ assignment, profile }) => profile && <div key={assignment.id} className="flex min-w-0 items-center gap-3">
+                    {photoUrls[profile.id] ? <img src={photoUrls[profile.id]} alt={`${profile.name} profile`} className="h-14 w-14 shrink-0 rounded-full object-cover" /> : <span aria-hidden="true" className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-[#f4efe3] text-lg font-semibold text-[#78591d]">{profile.name.trim().charAt(0).toUpperCase() || 'S'}</span>}
+                    <div className="min-w-0"><p className="truncate font-semibold text-[#344b51]">{profile.name}</p><p className="mt-1 text-sm text-[#66777d]">{profile.mobile || 'Mobile number unavailable'}</p></div>
+                  </div>)}</div> : <p className="mt-3 text-sm text-[#768187]">Team Leader Not Assigned</p>}
+                </article>;
+              })}
+            </div>}
+            <div className="mt-5 grid gap-4 lg:grid-cols-2">
             <div className="rounded-xl border border-slate-200 p-4">
               <h3 className="font-semibold text-[#344b51]">Department Group Leader</h3>
               <label className="mt-3 block text-xs font-medium text-[#66777d]">Department
@@ -418,6 +439,7 @@ function AttendanceAdminPreview({ profiles, departments, groupLeaderAssignments,
               <h3 className="font-semibold">Department attendance scope</h3>
               <p className="mt-2">A Group Leader records and reviews attendance only for Sevaks in their authorized department. Assignments are saved to the existing role table and remain subject to Supabase RLS.</p>
             </aside>
+            </div>
           </div>
         )}
 
@@ -433,7 +455,7 @@ function AttendanceAdminPreview({ profiles, departments, groupLeaderAssignments,
                     <option value="">Select member {slot + 1}</option>
                     {profiles.filter((profile) => profile.id === memberId || !commonMembers.includes(profile.id)).map((profile) => <option key={profile.id} value={profile.id}>{profile.name} · {profile.sevak_id}</option>)}
                   </select>
-                  <p className="mt-2 min-h-5 truncate text-xs text-[#66777d]">{selectedMember?.name ?? 'No member selected'}</p>
+                  <div className="mt-2 flex min-h-10 items-center gap-2">{selectedMember && (photoUrls[selectedMember.id] ? <img src={photoUrls[selectedMember.id]} alt={`${selectedMember.name} profile`} className="h-9 w-9 rounded-full object-cover" /> : <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#f4efe3] text-sm font-semibold text-[#78591d]">{selectedMember.name.trim().charAt(0).toUpperCase() || 'S'}</span>)}<p className="truncate text-xs text-[#66777d]">{selectedMember?.name ?? 'No member selected'}</p></div>
                   <label className="mt-2 flex items-center gap-2 text-xs text-[#78591d]"><input type="radio" name="common-attendance-manager" checked={managerSlot === slot} onChange={() => setManagerSlot(slot)} />Set as manager</label>
                 </div>;
               })}
@@ -455,6 +477,8 @@ function AttendanceAdminPreview({ profiles, departments, groupLeaderAssignments,
             <button type="button" onClick={() => void saveCommonAttendanceSettings()} disabled={loadingCommonSettings || savingCommonSettings || loading || !commonMembers.every(Boolean) || new Set(commonMembers).size !== 5 || commonAttendanceTypes.length === 0} className="mt-4 min-h-11 rounded-lg bg-[#bd8d36] px-5 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">{savingCommonSettings ? 'Saving team settings…' : 'Save Common Attendance Team'}</button>
           </div>
         )}
+
+        {activeTab === 'test-accounts' && <TestAccountSetupPanel session={session} />}
       </div>
     </section>
   );
@@ -1316,7 +1340,7 @@ export default function SevakAttendancePage({ shellSession, view = 'profiles' }:
 
 
 
-      {view === 'administration' && isAdmin && <AttendanceAdminPreview profiles={profiles} departments={departments} groupLeaderAssignments={groupLeaderAssignments} loading={loading} saving={savingManagement} onAssignDepartment={assignAdminDepartment} onAssignGroupLeader={assignAdminGroupLeader} />}
+      {view === 'administration' && isAdmin && <AttendanceAdminPreview profiles={profiles} departments={departments} groupLeaderAssignments={groupLeaderAssignments} loading={loading} saving={savingManagement} session={session} onAssignDepartment={assignAdminDepartment} onAssignGroupLeader={assignAdminGroupLeader} />}
 
       {view === 'profiles' && isAdmin && (
         <section aria-labelledby="sevak-approval-heading" className="mb-5 rounded-2xl border border-slate-200 bg-white p-5 sm:p-7">

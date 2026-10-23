@@ -18,5 +18,6 @@ COPY --from=build /app/dist ./dist
 COPY --from=build /app/server.mjs ./server.mjs
 COPY --from=build /app/server ./server
 COPY --from=build /app/public/sample-sevak ./public/sample-sevak
+COPY --from=build /app/roopantaran-50-sevak-sample.csv ./roopantaran-50-sevak-sample.csv
 EXPOSE 3001
 CMD ["npm", "start"]

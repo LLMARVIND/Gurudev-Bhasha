@@ -19,7 +19,7 @@ test('Admin attendance management preserves its panels and connects supported as
   assert.match(preview, /onAssignGroupLeader\(leaderDraft, leaderDepartmentId\)/);
   assert.match(preview, /Assign department/);
   assert.match(preview, /Assign Group Leader/);
-  assert.match(preview, /no table or RLS policy for these five member slots/);
+  assert.match(preview, /from\('sevak_common_attendance_team_settings'\)[\s\S]*?\.update\(payload\)/);
   assert.match(page, /updateSevakDepartment\(supabase, profileId, departmentId\)/);
   assert.match(page, /createGroupLeaderAssignment\(supabase, userId, departmentId\)/);
   assert.match(page, /setMessage\(`Department assignment saved[\s\S]*?refreshAll\(\)/);
