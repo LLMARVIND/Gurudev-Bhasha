@@ -32,6 +32,8 @@ import SevakDashboard from './components/SevakDashboard';
 import AiSecretaryPage from './components/AiSecretaryPage';
 import RoleDashboardGate, { AdminDashboardNavigation, GroupLeaderDashboard } from './components/RoleDashboardGate';
 import RoleSelectionPage from './components/RoleSelectionPage';
+import InstituteLandingPage from './components/InstituteLandingPage';
+import AttendancePortalPage from './components/AttendancePortalPage';
 import { STUDENTS_DATA } from './data/mockData';
 import { Student } from './types';
 
@@ -39,9 +41,10 @@ const SevakAttendancePage = lazy(() => import('./components/SevakAttendancePage'
 const SevakAttendanceWorkspacePage = lazy(() => import('./components/SevakAttendanceWorkspacePage'));
 const SevakAttendanceDashboardPage = lazy(() => import('./components/SevakAttendanceDashboardPage'));
 const SevakManualAttendancePage = lazy(() => import('./components/SevakManualAttendancePage'));
+const WisdomStudio = lazy(() => import('./components/WisdomStudio'));
 
 export default function App() {
-  const pathname = window.location.pathname.replace(/\/$/, '') || '/sevak-dashboard';
+  const pathname = window.location.pathname.replace(/\/$/, '') || '/';
   const [, setRouteVersion] = useState(0);
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
   const [joinModalOpen, setJoinModalOpen] = useState(false);
@@ -75,30 +78,35 @@ export default function App() {
     return <UnifiedAuth initialMode="signup" />;
   }
 
+  if (pathname === '/') {
+    return <InstituteLandingPage />;
+  }
+
+  if (pathname === '/attendance-portal') {
+    return <AttendancePortalPage />;
+  }
+
   // Public, data-free entry point; destination routes enforce their own roles.
   if (pathname === '/role-dashboard') {
     return <RoleSelectionPage />;
   }
 
-  // The Sevak inspiration page is public. Profile, attendance, and management
-  // destinations linked from it remain protected by their own routes.
   if (pathname === '/ai-secretary') {
     return <AiSecretaryPage />;
   }
 
-  if (pathname === '/sevak-dashboard') {
-    return <SevakDashboard pathname={pathname} />;
-  }
-
-  const protectedPaths = ['/dashboard', '/role-redirect', '/sevak/panel', '/group-leader', '/admin', '/register-problem', '/my-problems', '/profile', '/notifications', '/sevak-dashboard/leave', '/sevak-dashboard/medical', '/sevak-dashboard/attendance', '/sevak-attendance', '/sevak-attendance/dashboard', '/sevak-attendance/reports', '/sevak-attendance/manual', '/sevak-attendance/profiles', '/sevak-attendance/administration'];
-  if (protectedPaths.includes(pathname)) {
+  const protectedPaths = ['/dashboard', '/role-redirect', '/sevak/panel', '/group-leader', '/admin', '/register-problem', '/my-problems', '/profile', '/notifications', '/sevak-dashboard', '/sevak-dashboard/leave', '/sevak-dashboard/medical', '/sevak-dashboard/attendance', '/sevak-attendance', '/sevak-attendance/dashboard', '/sevak-attendance/reports', '/sevak-attendance/manual', '/sevak-attendance/profiles', '/sevak-attendance/administration', '/wisdom-studio', '/wisdom-studio/library'];
+  const wisdomBookPath = pathname.match(/^\/wisdom-studio\/books\/([0-9a-f-]{36})$/i);
+  if (protectedPaths.includes(pathname) || wisdomBookPath) {
     return (
       <>
-        {!pathname.startsWith('/sevak-dashboard') && <AuthUtilityBar />}
+        {!pathname.startsWith('/sevak-dashboard') && !pathname.startsWith('/wisdom-studio') && <AuthUtilityBar />}
         <Suspense fallback={<div className="min-h-screen bg-slate-50 px-6 py-16 text-center text-sm text-slate-500">Loading attendance workspace…</div>}>
         <ProtectedRoute>
           {(session) => pathname === '/role-redirect'
             ? <RoleDashboardGate session={session} requestedRole="landing" />
+            : pathname.startsWith('/wisdom-studio')
+              ? <WisdomStudio session={session} bookId={wisdomBookPath?.[1]} />
             : pathname === '/admin'
               ? <RoleDashboardGate session={session} requestedRole="admin"><><AdminDashboardNavigation /><AdminDashboard /></></RoleDashboardGate>
               : pathname === '/sevak/panel'
@@ -248,4 +256,3 @@ export default function App() {
     </div>
   );
 }
-

@@ -32,7 +32,16 @@ export default function ProtectedRoute({ children }: ProtectedRouteProps) {
   }, []);
 
   useEffect(() => {
-    if (status === 'unauthenticated') window.location.replace('/login');
+    if (status === 'unauthenticated') {
+      const currentPath = window.location.pathname;
+      const isWisdomStudioPath = currentPath === '/wisdom-studio'
+        || currentPath === '/wisdom-studio/library'
+        || /^\/wisdom-studio\/books\/[0-9a-f-]{36}$/i.test(currentPath);
+      const loginPath = currentPath === '/sevak-dashboard' || isWisdomStudioPath
+        ? `/login?next=${encodeURIComponent(currentPath)}`
+        : '/login';
+      window.location.replace(loginPath);
+    }
   }, [status]);
 
   if (status !== 'authenticated' || !session) {

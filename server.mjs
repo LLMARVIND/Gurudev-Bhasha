@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSevakPhotoRouter } from './server/photo-upload.mjs';
 import { createTestAccountRouter } from './server/test-account-router.mjs';
+import { createWisdomImportRouter } from './server/wisdom-import.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -13,6 +14,13 @@ const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE
 
 app.use(createSevakPhotoRouter({ supabaseUrl, publishableKey }));
 app.use(createTestAccountRouter({ supabaseUrl, publishableKey, serviceKey }));
+app.use(createWisdomImportRouter({
+  supabaseUrl,
+  publishableKey,
+  clamavHost: process.env.CLAMAV_HOST ?? '',
+  clamavPort: Number(process.env.CLAMAV_PORT ?? '3310'),
+  maxFileBytes: Number(process.env.WISDOM_MAX_FILE_SIZE_BYTES ?? process.env.VITE_WISDOM_MAX_FILE_SIZE_BYTES ?? '20971520'),
+}));
 // Retain read access to bundled legacy/test portraits while new profile photos
 // are saved in the private Supabase bucket.
 const legacySampleImageDirectory = path.join(root, 'public', 'sample-sevak');

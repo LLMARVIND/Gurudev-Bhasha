@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
+const protectedRoute = await readFile(new URL('../src/components/ProtectedRoute.tsx', import.meta.url), 'utf8');
 const gate = await readFile(new URL('../src/components/RoleDashboardGate.tsx', import.meta.url), 'utf8');
 const auth = await readFile(new URL('../src/components/UnifiedAuth.tsx', import.meta.url), 'utf8');
 const selection = await readFile(new URL('../src/components/RoleSelectionPage.tsx', import.meta.url), 'utf8');
@@ -11,18 +12,20 @@ const attendanceLayout = await readFile(new URL('../src/components/AttendanceWor
 const sevakDashboard = await readFile(new URL('../src/components/SevakDashboard.tsx', import.meta.url), 'utf8');
 const sevakLayout = await readFile(new URL('../src/components/SevakLayout.tsx', import.meta.url), 'utf8');
 
-test('Sevak public landing renders before the protected-route list and has no session requirement', () => {
-  const publicRouteIndex = app.indexOf("if (pathname === '/sevak-dashboard')");
+test('Sevak dashboard is protected and opens only for a verified Sevak account', () => {
   const protectedRouteIndex = app.indexOf('const protectedPaths =');
-  assert.notEqual(publicRouteIndex, -1);
-  assert.ok(publicRouteIndex < protectedRouteIndex);
-  assert.match(app, /return <SevakDashboard pathname=\{pathname\} \/>;/);
   const protectedPaths = app.match(/const protectedPaths = \[([^\]]+)\]/)?.[1] ?? '';
-  assert.doesNotMatch(protectedPaths, /['"]\/sevak-dashboard['"]/);
+  assert.notEqual(protectedRouteIndex, -1);
+  assert.match(protectedPaths, /'\/sevak-dashboard'/);
+  assert.match(app, /pathname\.startsWith\('\/sevak-dashboard'\)[\s\S]*?RoleDashboardGate session=\{session\} requestedRole="sevak"><SevakDashboard session=\{session\} pathname=\{pathname\} \/>/);
   assert.match(protectedPaths, /\/sevak-dashboard\/leave/);
   assert.match(protectedPaths, /\/sevak-dashboard\/medical/);
   assert.match(sevakDashboard, /session\?: Session/);
   assert.match(sevakLayout, /session\?: Session/);
+  assert.match(auth, /'\/sevak-dashboard'/);
+  assert.match(protectedRoute, /const currentPath = window\.location\.pathname/);
+  assert.match(protectedRoute, /const loginPath = currentPath === '\/sevak-dashboard' \|\| isWisdomStudioPath/);
+  assert.match(protectedRoute, /encodeURIComponent\(currentPath\)/);
 });
 
 test('public role selection renders before the protected routes; internal resolver and destinations stay protected', () => {
@@ -71,7 +74,7 @@ test('role decisions use Supabase role checks, assignments, and own profile rath
 
 test('post-login destinations are exact allowlisted protected routes; default opens the verified resolver', () => {
   assert.match(auth, /: '\/role-redirect'/);
-  assert.match(auth, /allowedPaths = \['\/sevak-registration', '\/sevak\/create-profile', '\/sevak\/my-profile', '\/admin', '\/group-leader', '\/sevak\/panel'\]/);
+  assert.match(auth, /allowedPaths = \['\/sevak-registration', '\/sevak\/create-profile', '\/sevak\/my-profile', '\/sevak-dashboard', '\/admin', '\/group-leader', '\/sevak\/panel'\]/);
   assert.match(gate, /sevak: '\/sevak\/panel'/);
 });
 

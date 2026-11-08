@@ -9,8 +9,11 @@ const heroImage = '/gurudev-portrait.jpg';
 
 function getPostAuthPath() {
   const requestedPath = new URLSearchParams(window.location.search).get('next');
-  const allowedPaths = ['/sevak-registration', '/sevak/create-profile', '/sevak/my-profile', '/admin', '/group-leader', '/sevak/panel'];
-  return requestedPath && allowedPaths.includes(requestedPath) ? requestedPath : '/role-redirect';
+  const allowedPaths = ['/sevak-registration', '/sevak/create-profile', '/sevak/my-profile', '/sevak-dashboard', '/admin', '/group-leader', '/sevak/panel'];
+  const isWisdomStudioPath = requestedPath === '/wisdom-studio'
+    || requestedPath === '/wisdom-studio/library'
+    || /^\/wisdom-studio\/books\/[0-9a-f-]{36}$/i.test(requestedPath ?? '');
+  return requestedPath && (allowedPaths.includes(requestedPath) || isWisdomStudioPath) ? requestedPath : '/role-redirect';
 }
 
 interface UnifiedAuthProps {
