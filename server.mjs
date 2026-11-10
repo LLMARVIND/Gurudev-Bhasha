@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSevakPhotoRouter } from './server/photo-upload.mjs';
 import { createTestAccountRouter } from './server/test-account-router.mjs';
+import { createWisdomDriveRouter } from './server/wisdom-drive.mjs';
 import { createWisdomImportRouter } from './server/wisdom-import.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -17,6 +18,18 @@ app.use(createTestAccountRouter({ supabaseUrl, publishableKey, serviceKey }));
 app.use(createWisdomImportRouter({
   supabaseUrl,
   publishableKey,
+  clamavHost: process.env.CLAMAV_HOST ?? '',
+  clamavPort: Number(process.env.CLAMAV_PORT ?? '3310'),
+  maxFileBytes: Number(process.env.WISDOM_MAX_FILE_SIZE_BYTES ?? process.env.VITE_WISDOM_MAX_FILE_SIZE_BYTES ?? '20971520'),
+}));
+app.use(createWisdomDriveRouter({
+  supabaseUrl,
+  publishableKey,
+  googleClientId: process.env.GOOGLE_DRIVE_CLIENT_ID ?? '',
+  googleClientSecret: process.env.GOOGLE_DRIVE_CLIENT_SECRET ?? '',
+  redirectUri: process.env.GOOGLE_DRIVE_REDIRECT_URI ?? '',
+  tokenEncryptionKey: process.env.GOOGLE_DRIVE_TOKEN_ENCRYPTION_KEY ?? '',
+  tokenStorePath: process.env.GOOGLE_DRIVE_TOKEN_STORE_PATH,
   clamavHost: process.env.CLAMAV_HOST ?? '',
   clamavPort: Number(process.env.CLAMAV_PORT ?? '3310'),
   maxFileBytes: Number(process.env.WISDOM_MAX_FILE_SIZE_BYTES ?? process.env.VITE_WISDOM_MAX_FILE_SIZE_BYTES ?? '20971520'),

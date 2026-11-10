@@ -5,7 +5,6 @@ import { request as httpsRequest } from 'node:https';
 import { createClient } from '@supabase/supabase-js';
 import express from 'express';
 import WordExtractor from 'word-extractor';
-import { randomUUID } from 'node:crypto';
 
 export const MAX_WISDOM_DOCUMENT_BYTES = 20 * 1024 * 1024;
 const MAX_FILE_SIZE_ENV = Number(process.env.WISDOM_MAX_FILE_SIZE_BYTES ?? process.env.VITE_WISDOM_MAX_FILE_SIZE_BYTES ?? MAX_WISDOM_DOCUMENT_BYTES);
@@ -46,7 +45,7 @@ function getExtension(fileName = '') {
   return fileName.toLowerCase().split('.').pop() ?? '';
 }
 
-function safeFileName(fileName = '') {
+export function safeFileName(fileName = '') {
   const cleaned = fileName
     .replace(/[\\/]/g, '_')
     .replace(/[\u0000-\u001f\u007f]/g, '')
@@ -212,7 +211,7 @@ export async function fetchPublicWisdomDocument(inputUrl, {
   throw new Error('Unable to safely retrieve this document URL.');
 }
 
-function scanWithClamAv(buffer, { host, port }) {
+export function scanWithClamAv(buffer, { host, port }) {
   return new Promise((resolve, reject) => {
     const socket = connect({ host, port });
     let response = '';
@@ -298,12 +297,6 @@ async function ensureClean(buffer, settings) {
   }
 }
 
-function readDocumentBody(maxFileBytes) {
-  return (req, res, next) => {
-    express.raw({ type: () => true, limit: maxFileBytes })(req, res, next);
-  };
-}
-
 export function createWisdomImportRouter({
   supabaseUrl = '',
   publishableKey = '',
@@ -320,40 +313,10 @@ export function createWisdomImportRouter({
   }
   const router = express.Router();
   const settings = { supabaseUrl, publishableKey, clamavHost, clamavPort, maxFileBytes, clientFactory, scanBuffer };
+  const readDocumentBody = express.raw({ type: () => true, limit: maxFileBytes });
 
   router.get('/api/wisdom/import/config', (_req, res) => {
     res.json({ malwareScanningAvailable: Boolean(clamavHost), maxFileBytes });
-  });
-
-  router.post('/api/wisdom/import/upload', readDocumentBody(maxFileBytes), async (req, res) => {
-    const auth = await authenticate(req, res, settings);
-    if (!auth) return;
-    try {
-      if (!Buffer.isBuffer(req.body) || req.body.length > maxFileBytes) {
-        return res.status(413).json({ error: `Documents must be ${Math.ceil(maxFileBytes / (1024 * 1024))} MiB or smaller.` });
-      }
-      const fileName = safeFileName(req.get('x-file-name') ?? '');
-      const detected = detectWisdomDocument(fileName, req.body, req.get('x-file-type') ?? '');
-      const scan = await ensureClean(req.body, settings);
-      const storagePath = `${auth.user.id}/${randomUUID()}.${detected.extension}`;
-      const { error } = await auth.client.storage.from('wisdom-source-documents').upload(storagePath, req.body, {
-        cacheControl: '3600',
-        contentType: detected.mime,
-        upsert: false,
-      });
-      if (error) return res.status(502).json({ error: `Could not save the original to private storage: ${error.message}` });
-      return res.status(201).json({
-        storagePath,
-        fileName,
-        fileType: detected.type,
-        mimeType: detected.mime,
-        sizeBytes: req.body.length,
-        ...scan,
-      });
-    } catch (error) {
-      const status = error.statusCode ?? (error.message.includes('Malware was detected') ? 422 : 415);
-      return res.status(status).json({ error: error.message });
-    }
   });
 
   router.post('/api/wisdom/import/url', express.json({ limit: '8kb' }), async (req, res) => {
@@ -377,7 +340,7 @@ export function createWisdomImportRouter({
     }
   });
 
-  router.post('/api/wisdom/import/legacy-doc', readDocumentBody(maxFileBytes), async (req, res) => {
+  router.post('/api/wisdom/import/legacy-doc', readDocumentBody, async (req, res) => {
     const auth = await authenticate(req, res, settings);
     if (!auth) return;
     try {
@@ -393,20 +356,6 @@ export function createWisdomImportRouter({
       const status = error.statusCode ?? (error.message.includes('Malware was detected') ? 422 : 415);
       return res.status(status).json({ error: error.message });
     }
-  });
-
-  router.post('/api/wisdom/import/delete', express.json({ limit: '4kb' }), async (req, res) => {
-    const auth = await authenticate(req, res, settings);
-    if (!auth) return;
-    const storagePath = req.body?.storagePath;
-    const ownedObjectPath = typeof storagePath === 'string'
-      && new RegExp(`^${auth.user.id}/[0-9a-f-]{36}\\.(pdf|doc|docx|jpg|jpeg|png|tif|tiff)$`, 'i').test(storagePath);
-    if (!ownedObjectPath) {
-      return res.status(400).json({ error: 'Only your own imported file can be removed.' });
-    }
-    const { error } = await auth.client.storage.from('wisdom-source-documents').remove([storagePath]);
-    if (error) return res.status(502).json({ error: `Could not remove the private source file: ${error.message}` });
-    return res.status(200).json({ removed: true });
   });
 
   router.use((error, _req, res, _next) => {

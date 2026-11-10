@@ -12,27 +12,11 @@ import {
 const userId = '95e50e75-58d6-4b9d-9f62-ecb260e3d3c4';
 const pdfBytes = Buffer.from('%PDF-1.7\nimport fixture');
 
-function fakeSupabase({ user = { id: userId }, uploadError = null } = {}) {
-  const uploaded = [];
-  const removed = [];
+function fakeSupabase({ user = { id: userId } } = {}) {
   const client = {
     auth: { getUser: async () => ({ data: { user }, error: null }) },
-    storage: {
-      from(bucket) {
-        return {
-          async upload(path, bytes, options) {
-            uploaded.push({ bucket, path, size: bytes.length, options });
-            return { error: uploadError };
-          },
-          async remove(paths) {
-            removed.push(...paths);
-            return { error: null };
-          },
-        };
-      },
-    },
   };
-  return { client, uploaded, removed };
+  return { client };
 }
 
 async function withRouter(router, action) {
@@ -132,90 +116,73 @@ test('revalidates every HTTPS redirect and pins public DNS before fetching', asy
   );
 });
 
-test('authenticated upload stores validated originals under the signed-in user and applies size config', async () => {
-  const storage = fakeSupabase();
-  let scanCount = 0;
+test('import configuration retains the configured upload-size limit', async () => {
+  const authOnlyClient = fakeSupabase();
   const router = createWisdomImportRouter({
     supabaseUrl: 'https://project.supabase.co',
     publishableKey: 'publishable',
     clamavHost: 'clamav',
     maxFileBytes: 1024,
-    clientFactory: () => storage.client,
-    scanBuffer: async () => { scanCount += 1; },
+    clientFactory: () => authOnlyClient.client,
   });
   await withRouter(router, async (baseUrl) => {
     const config = await fetch(`${baseUrl}/api/wisdom/import/config`).then((response) => response.json());
     assert.deepEqual(config, { malwareScanningAvailable: true, maxFileBytes: 1024 });
 
-    const response = await fetch(`${baseUrl}/api/wisdom/import/upload`, {
-      method: 'POST',
-      headers: {
-        ...authorization(),
-        'content-type': 'application/octet-stream',
-        'x-file-name': encodeURIComponent('original book.pdf'),
-        'x-file-type': 'application/pdf',
-      },
-      body: pdfBytes,
-    });
-    assert.equal(response.status, 201);
-    const result = await response.json();
-    assert.match(result.storagePath, new RegExp(`^${userId}/[0-9a-f-]{36}\\.pdf$`, 'i'));
-    assert.equal(result.malwareScan, 'clean');
-    assert.equal(result.sizeBytes, pdfBytes.length);
-    assert.equal(storage.uploaded[0].bucket, 'wisdom-source-documents');
-    assert.equal(storage.uploaded[0].options.contentType, 'application/pdf');
-    assert.equal(scanCount, 1);
-
-    const imageBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
-    const imageResponse = await fetch(`${baseUrl}/api/wisdom/import/upload`, {
-      method: 'POST',
-      headers: {
-        ...authorization(),
-        'content-type': 'application/octet-stream',
-        'x-file-name': encodeURIComponent('cover.png'),
-        'x-file-type': 'image/png',
-      },
-      body: imageBytes,
-    });
-    assert.equal(imageResponse.status, 201);
-    const imageResult = await imageResponse.json();
-    assert.match(imageResult.storagePath, new RegExp(`^${userId}/[0-9a-f-]{36}\\.png$`, 'i'));
-    assert.notEqual(imageResult.storagePath, result.storagePath);
-    assert.equal(storage.uploaded.length, 2);
-    assert.equal(scanCount, 2);
   });
 });
 
-test('rejects unauthorized uploads, invalid signatures, and configured size overflows', async () => {
-  const storage = fakeSupabase();
+test('book uploads and deletion are not handled by the Supabase document-processing router', async () => {
+  const router = createWisdomImportRouter({
+    supabaseUrl: 'https://project.supabase.co',
+    publishableKey: 'publishable',
+    clientFactory: () => fakeSupabase().client,
+  });
+  await withRouter(router, async (baseUrl) => {
+    const upload = await fetch(`${baseUrl}/api/wisdom/import/upload`, {
+      method: 'POST',
+      headers: { ...authorization(), 'content-type': 'application/octet-stream', 'x-file-name': 'book.pdf' },
+      body: pdfBytes,
+    });
+    const remove = await fetch(`${baseUrl}/api/wisdom/import/delete`, {
+      method: 'POST',
+      headers: { ...authorization(), 'content-type': 'application/json' },
+      body: JSON.stringify({ storagePath: `${userId}/book.pdf` }),
+    });
+    assert.equal(upload.status, 404);
+    assert.equal(remove.status, 404);
+  });
+});
+
+test('document processing uses Auth only and rejects unsupported legacy Word input', async () => {
+  const authOnlyClient = fakeSupabase();
   const router = createWisdomImportRouter({
     supabaseUrl: 'https://project.supabase.co',
     publishableKey: 'publishable',
     maxFileBytes: 1024,
-    clientFactory: () => storage.client,
+    clientFactory: () => authOnlyClient.client,
   });
   await withRouter(router, async (baseUrl) => {
-    const unauthorized = await fetch(`${baseUrl}/api/wisdom/import/upload`, {
+    const unauthorized = await fetch(`${baseUrl}/api/wisdom/import/legacy-doc`, {
       method: 'POST',
-      headers: { 'content-type': 'application/octet-stream', 'x-file-name': 'book.pdf' },
+      headers: { 'content-type': 'application/octet-stream', 'x-file-name': 'book.doc' },
       body: pdfBytes,
     });
     assert.equal(unauthorized.status, 401);
 
-    const invalid = await fetch(`${baseUrl}/api/wisdom/import/upload`, {
+    const invalid = await fetch(`${baseUrl}/api/wisdom/import/legacy-doc`, {
       method: 'POST',
       headers: { ...authorization(), 'content-type': 'application/octet-stream', 'x-file-name': 'book.pdf', 'x-file-type': 'application/pdf' },
       body: Buffer.from('<html>invalid document'),
     });
     assert.equal(invalid.status, 415);
 
-    const tooLarge = await fetch(`${baseUrl}/api/wisdom/import/upload`, {
+    const tooLarge = await fetch(`${baseUrl}/api/wisdom/import/legacy-doc`, {
       method: 'POST',
-      headers: { ...authorization(), 'content-type': 'application/octet-stream', 'x-file-name': 'book.pdf', 'x-file-type': 'application/pdf' },
+      headers: { ...authorization(), 'content-type': 'application/octet-stream', 'x-file-name': 'book.doc', 'x-file-type': 'application/msword' },
       body: Buffer.alloc(2048, 0x41),
     });
     assert.equal(tooLarge.status, 413);
-    assert.equal(storage.uploaded.length, 0);
   });
 });
 
@@ -251,13 +218,13 @@ test('public PDF URL endpoint returns bytes only after authenticated safe-fetch 
   });
 });
 
-test('legacy Word documents use authenticated extraction and unsupported file types cannot reach storage', async () => {
-  const storage = fakeSupabase();
+test('legacy Word documents use authenticated extraction', async () => {
+  const authOnlyClient = fakeSupabase();
   const docBytes = Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0x00]);
   const router = createWisdomImportRouter({
     supabaseUrl: 'https://project.supabase.co',
     publishableKey: 'publishable',
-    clientFactory: () => storage.client,
+    clientFactory: () => authOnlyClient.client,
     wordExtractorFactory: () => ({ extract: async () => ({ getBody: () => 'A heading\nFirst paragraph\nSecond paragraph' }) }),
   });
   await withRouter(router, async (baseUrl) => {
@@ -269,17 +236,10 @@ test('legacy Word documents use authenticated extraction and unsupported file ty
     assert.equal(response.status, 200);
     assert.deepEqual((await response.json()).paragraphs, ['A heading', 'First paragraph', 'Second paragraph']);
 
-    const upload = await fetch(`${baseUrl}/api/wisdom/import/upload`, {
-      method: 'POST',
-      headers: { ...authorization(), 'content-type': 'application/octet-stream', 'x-file-name': 'book.exe', 'x-file-type': 'application/octet-stream' },
-      body: Buffer.alloc(8, 0x41),
-    });
-    assert.equal(upload.status, 415);
-    assert.equal(storage.uploaded.length, 0);
   });
 });
 
-test('default size configuration does not exceed the storage hard limit', () => {
+test('default size configuration does not exceed the document limit', () => {
   assert.equal(MAX_WISDOM_DOCUMENT_BYTES, 20 * 1024 * 1024);
   assert.throws(() => createWisdomImportRouter({ maxFileBytes: MAX_WISDOM_DOCUMENT_BYTES + 1 }), /must be between/);
 });

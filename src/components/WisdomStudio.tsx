@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import {
   ArrowLeft, ArrowRight, BookOpen, Check, Clock3, FileText, History, Library,
@@ -51,6 +51,22 @@ interface WisdomStudioProps {
 
 const studioPath = '/wisdom-studio';
 
+async function studioRequest<T>(session: Session, path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  headers.set('authorization', `Bearer ${session.access_token}`);
+  if (init.body && !headers.has('content-type')) headers.set('content-type', 'application/json');
+  const response = await fetch(path, { ...init, headers, cache: 'no-store' });
+  const body = await response.json().catch(() => null) as { error?: string } | T | null;
+  if (!response.ok) {
+    const message = body && typeof body === 'object' && 'error' in body && typeof body.error === 'string'
+      ? body.error
+      : 'The Google Drive request failed.';
+    throw new Error(message);
+  }
+  if (body === null) throw new Error('Google Drive returned an empty response.');
+  return body as T;
+}
+
 function formatDate(value: string) {
   return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(new Date(value));
 }
@@ -81,6 +97,7 @@ export default function WisdomStudio({ session, bookId }: WisdomStudioProps) {
   const [entryText, setEntryText] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const createRequestId = useRef('');
 
   const activeParagraph = paragraphs.find((paragraph) => paragraph.id === activeParagraphId) ?? null;
   const activeChapter = chapters.find((chapter) => chapter.id === activeChapterId)
@@ -92,45 +109,23 @@ export default function WisdomStudio({ session, bookId }: WisdomStudioProps) {
   }, [books, search]);
 
   const loadBooks = async () => {
-    const { data, error: queryError } = await supabase
-      .from('wisdom_books')
-      .select('id, title, author, source_language, target_language, publication_status, updated_at')
-      .order('updated_at', { ascending: false });
-    if (queryError) throw queryError;
-    setBooks((data ?? []) as WisdomBook[]);
+    const result = await studioRequest<{ books: WisdomBook[] }>(session, '/api/wisdom/library/books');
+    setBooks(result.books);
   };
 
   const loadWorkspace = async (targetBookId: string) => {
-    const { data: bookData, error: bookError } = await supabase
-      .from('wisdom_books')
-      .select('id, title, author, source_language, target_language, publication_status, updated_at')
-      .eq('id', targetBookId)
-      .single();
-    if (bookError) throw bookError;
-    const workspaceBook = bookData as WisdomBook;
-    const { data: chapterData, error: chapterError } = await supabase
-      .from('wisdom_chapters')
-      .select('id, title, position')
-      .eq('book_id', targetBookId)
-      .order('position');
-    if (chapterError) throw chapterError;
-    const workspaceChapters = (chapterData ?? []) as WisdomChapter[];
-    const { data: paragraphData, error: paragraphError } = workspaceChapters.length
-      ? await supabase.from('wisdom_paragraphs')
-        .select('id, chapter_id, position, page_number, original_text, ai_translation, final_translation, status, version, updated_at')
-        .in('chapter_id', workspaceChapters.map((chapter) => chapter.id))
-        .order('chapter_id')
-        .order('position')
-        : { data: [], error: null };
-    if (paragraphError) throw paragraphError;
-    const workspaceParagraphs = (paragraphData ?? []) as WisdomParagraph[];
-    setBook(workspaceBook);
-    setChapters(workspaceChapters);
-    setParagraphs(workspaceParagraphs);
-    const selectedParagraph = workspaceParagraphs.find((item) => item.id === activeParagraphId)
-      ?? workspaceParagraphs[0];
+    const workspace = await studioRequest<{
+      book: WisdomBook;
+      chapters: WisdomChapter[];
+      paragraphs: WisdomParagraph[];
+    }>(session, `/api/wisdom/library/books/${encodeURIComponent(targetBookId)}`);
+    setBook(workspace.book);
+    setChapters(workspace.chapters);
+    setParagraphs(workspace.paragraphs);
+    const selectedParagraph = workspace.paragraphs.find((item) => item.id === activeParagraphId)
+      ?? workspace.paragraphs[0];
     setActiveParagraphId(selectedParagraph?.id ?? '');
-    setActiveChapterId(selectedParagraph?.chapter_id ?? workspaceChapters[0]?.id ?? '');
+    setActiveChapterId(selectedParagraph?.chapter_id ?? workspace.chapters[0]?.id ?? '');
   };
 
   useEffect(() => {
@@ -156,35 +151,37 @@ export default function WisdomStudio({ session, bookId }: WisdomStudioProps) {
     setVersions([]);
     if (!activeParagraph) return;
     let active = true;
-    void supabase.from('wisdom_paragraph_versions')
-      .select('id, version, final_translation, status, created_at')
-      .eq('paragraph_id', activeParagraph.id)
-      .order('version', { ascending: false })
-      .limit(8)
-      .then(({ data, error: versionError }) => {
+    void studioRequest<{ versions: WisdomVersion[] }>(
+      session,
+      `/api/wisdom/library/books/${encodeURIComponent(bookId ?? '')}/paragraphs/${encodeURIComponent(activeParagraph.id)}/versions`,
+    ).then(({ versions: paragraphVersions }) => {
         if (!active) return;
-        if (versionError) setError(versionError.message);
-        else setVersions((data ?? []) as WisdomVersion[]);
+        setVersions(paragraphVersions);
+      }).catch((versionError: unknown) => {
+        if (active) setError(versionError instanceof Error ? versionError.message : 'Unable to load version history.');
       });
     return () => { active = false; };
-  }, [activeParagraph?.id, activeParagraph?.version]);
+  }, [activeParagraph?.id, activeParagraph?.version, bookId, session]);
 
   const createBook = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setSaving(true);
     setError('');
     try {
-      const { data, error: createError } = await supabase.rpc('create_wisdom_book', {
-        p_title: bookTitle.trim(),
-        p_author: bookAuthor.trim() || null,
-        p_source_language: sourceLanguage.trim(),
-        p_target_language: targetLanguage.trim(),
-        p_chapter_title: chapterTitle.trim(),
-        p_original_text: originalText.trim(),
+      if (!createRequestId.current) createRequestId.current = crypto.randomUUID();
+      const data = await studioRequest<{ id: string }>(session, '/api/wisdom/library/books', {
+        method: 'POST',
+        body: JSON.stringify({
+          request_id: createRequestId.current,
+          title: bookTitle.trim(),
+          author: bookAuthor.trim() || null,
+          source_language: sourceLanguage.trim(),
+          target_language: targetLanguage.trim(),
+          chapter_title: chapterTitle.trim(),
+          original_text: originalText.trim(),
+        }),
       });
-      if (createError) throw createError;
-      if (typeof data !== 'string') throw new Error('The database did not return the new book ID.');
-      window.location.assign(`${studioPath}/books/${data}`);
+      window.location.assign(`${studioPath}/books/${data.id}`);
     } catch (createError) {
       setError(createError instanceof Error ? createError.message : 'Unable to create the book.');
     } finally {
@@ -193,24 +190,16 @@ export default function WisdomStudio({ session, bookId }: WisdomStudioProps) {
   };
 
   const saveParagraph = async (status: WisdomParagraph['status']) => {
-    if (!activeParagraph) return;
+    if (!activeParagraph || !book) return;
     setSaving(true);
     setError('');
     setNotice('');
     try {
-      const { data, error: updateError } = await supabase
-        .from('wisdom_paragraphs')
-        .update({ final_translation: draft, status })
-        .eq('id', activeParagraph.id)
-        .eq('version', activeParagraph.version)
-        .select('id, chapter_id, position, page_number, original_text, ai_translation, final_translation, status, version, updated_at')
-        .maybeSingle();
-      if (updateError) throw updateError;
-      if (!data) {
-        setError('Another editor saved a newer version. Reload this paragraph before saving your changes.');
-        return;
-      }
-      const saved = data as WisdomParagraph;
+      const { paragraph: saved } = await studioRequest<{ paragraph: WisdomParagraph }>(
+        session,
+        `/api/wisdom/library/books/${encodeURIComponent(book.id)}/paragraphs/${encodeURIComponent(activeParagraph.id)}`,
+        { method: 'PATCH', body: JSON.stringify({ final_translation: draft, status, version: activeParagraph.version }) },
+      );
       setParagraphs((current) => current.map((item) => item.id === saved.id ? saved : item));
       setDraft(saved.final_translation);
       setNotice(status === 'in_review' ? 'Saved and sent for human review.' : 'Your changes are saved.');
@@ -227,11 +216,11 @@ export default function WisdomStudio({ session, bookId }: WisdomStudioProps) {
     setSaving(true);
     setError('');
     try {
-      const { data, error: insertError } = await supabase.from('wisdom_chapters')
-        .insert({ book_id: book.id, title: entryTitle.trim(), position: chapters.length + 1 })
-        .select('id, title, position').single();
-      if (insertError) throw insertError;
-      const newChapter = data as WisdomChapter;
+      const { chapter: newChapter } = await studioRequest<{ chapter: WisdomChapter }>(
+        session,
+        `/api/wisdom/library/books/${encodeURIComponent(book.id)}/chapters`,
+        { method: 'POST', body: JSON.stringify({ title: entryTitle.trim() }) },
+      );
       setChapters((current) => [...current, newChapter]);
       setActiveChapterId(newChapter.id);
       setActiveParagraphId('');
@@ -251,21 +240,11 @@ export default function WisdomStudio({ session, bookId }: WisdomStudioProps) {
     setSaving(true);
     setError('');
     try {
-      const chapterParagraphs = paragraphs.filter((paragraph) => paragraph.chapter_id === activeChapter.id);
-      const { data, error: insertError } = await supabase.from('wisdom_paragraphs')
-        .insert({
-          chapter_id: activeChapter.id,
-          position: chapterParagraphs.length + 1,
-          page_number: null,
-          original_text: entryText.trim(),
-          final_translation: '',
-          status: 'draft',
-          updated_by: session.user.id,
-        })
-        .select('id, chapter_id, position, page_number, original_text, ai_translation, final_translation, status, version, updated_at')
-        .single();
-      if (insertError) throw insertError;
-      const newParagraph = data as WisdomParagraph;
+      const { paragraph: newParagraph } = await studioRequest<{ paragraph: WisdomParagraph }>(
+        session,
+        `/api/wisdom/library/books/${encodeURIComponent(book.id)}/paragraphs`,
+        { method: 'POST', body: JSON.stringify({ chapter_id: activeChapter.id, original_text: entryText.trim() }) },
+      );
       setParagraphs((current) => [...current, newParagraph]);
       setActiveChapterId(newParagraph.chapter_id);
       setActiveParagraphId(newParagraph.id);

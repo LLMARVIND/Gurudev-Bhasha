@@ -7,7 +7,6 @@ import * as pdfjs from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import mammoth from 'mammoth';
 import * as UTIF from 'utif';
-import { supabase } from '../supabase';
 import {
   AlertCircle, ArrowRight, BookOpen, Check, ChevronDown, CloudUpload, FileImage,
   FileText, FolderOpen, HardDrive, ImagePlus, LoaderCircle, LockKeyhole, Plus,
@@ -43,7 +42,7 @@ interface WisdomImportFile {
   kind: DocumentKind;
   stage: ImportStage;
   progress: number;
-  storagePath: string;
+  driveFileId: string;
   malwareScan: 'clean' | 'not_configured';
   sections: ExtractedSection[];
   pageCount: number | null;
@@ -71,6 +70,29 @@ interface GooglePickerDocument {
   id: string;
   name: string;
   mimeType: string;
+}
+
+interface DriveImportRecord {
+  import_id: string;
+  file_id: string;
+  file_name: string;
+  mime_type: string;
+  size_bytes?: number | null;
+  status?: 'uploaded' | 'ready' | 'added' | 'dismissed' | 'error';
+  title?: string;
+  author?: string;
+  source_language?: string;
+  processed_language?: string;
+  target_language?: string;
+  document_type?: string;
+  category?: string;
+  description?: string;
+  permission_confirmed?: boolean;
+  page_count?: number | null;
+  ocr_completed?: boolean;
+  malware_scan?: 'clean' | 'not_configured';
+  book_id?: string;
+  sections?: ExtractedSection[];
 }
 
 interface GooglePickerResponse {
@@ -417,45 +439,35 @@ async function extractLegacyDoc(file: File, token: string) {
   return [{ title: 'Document', paragraphs }];
 }
 
-function uploadToPrivateStorage(
+function uploadToGoogleDrive(
   file: File,
   token: string,
+  importId: string,
   onProgress: (progress: number) => void,
 ) {
-  return new Promise<{ storagePath: string; malwareScan: 'clean' | 'not_configured' }>((resolve, reject) => {
+  return new Promise<{ fileId: string; malwareScan: 'clean' | 'not_configured' }>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', '/api/wisdom/import/upload');
     xhr.setRequestHeader('authorization', `Bearer ${token}`);
     xhr.setRequestHeader('content-type', 'application/octet-stream');
     xhr.setRequestHeader('x-file-name', encodeFileName(file.name));
     xhr.setRequestHeader('x-file-type', file.type || typeByExtension[extensionOf(file.name)]?.mime || '');
+    xhr.setRequestHeader('x-import-id', importId);
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
     };
     xhr.onerror = () => reject(new Error('The source file could not be uploaded. Check your connection and retry.'));
     xhr.onload = () => {
-      let body: { storagePath?: string; malwareScan?: 'clean' | 'not_configured'; error?: string };
+      let body: { fileId?: string; malwareScan?: 'clean' | 'not_configured'; error?: string };
       try { body = JSON.parse(xhr.responseText) as typeof body; } catch { reject(new Error('The upload service returned an unreadable response.')); return; }
-      if (xhr.status < 200 || xhr.status >= 300 || !body.storagePath) {
-        reject(new Error(body.error || 'The original file could not be saved to private storage.'));
+      if (xhr.status < 200 || xhr.status >= 300 || !body.fileId) {
+        reject(new Error(body.error || 'The original file could not be saved to Google Drive.'));
         return;
       }
-      resolve({ storagePath: body.storagePath, malwareScan: body.malwareScan ?? 'not_configured' });
+      resolve({ fileId: body.fileId, malwareScan: body.malwareScan ?? 'not_configured' });
     };
     xhr.send(file);
   });
-}
-
-async function removePrivateFile(token: string, storagePath: string) {
-  const response = await fetch('/api/wisdom/import/delete', {
-    method: 'POST',
-    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ storagePath }),
-  });
-  if (!response.ok) {
-    const body = await response.json().catch(() => null) as { error?: string } | null;
-    throw new Error(body?.error || 'The private source file could not be removed.');
-  }
 }
 
 function makeImportFile(file: File, kind: DocumentKind): WisdomImportFile {
@@ -466,7 +478,7 @@ function makeImportFile(file: File, kind: DocumentKind): WisdomImportFile {
     kind,
     stage: 'queued',
     progress: 0,
-    storagePath: '',
+    driveFileId: '',
     malwareScan: 'not_configured',
     sections: [],
     pageCount: null,
@@ -490,6 +502,41 @@ function errorText(error: unknown) {
   return error instanceof Error ? error.message : 'The document could not be processed.';
 }
 
+async function saveImportQueueRecord(
+  token: string,
+  item: WisdomImportFile,
+  status: 'uploaded' | 'ready' | 'added' | 'dismissed' | 'error',
+  bookId = item.bookId,
+) {
+  if (!item.driveFileId) return;
+  const response = await fetch('/api/wisdom/import/queue', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      import_id: item.id,
+      file_id: item.driveFileId,
+      status,
+      title: item.title,
+      author: item.author,
+      source_language: item.sourceLanguage,
+      processed_language: item.processedLanguage,
+      target_language: item.targetLanguage,
+      document_type: item.documentType,
+      category: item.category,
+      description: item.description,
+      permission_confirmed: item.permissionConfirmed,
+      size_bytes: item.file.size,
+      page_count: item.pageCount,
+      ocr_completed: item.ocrCompleted,
+      malware_scan: item.malwareScan,
+      book_id: bookId,
+      sections: item.sections,
+    }),
+  });
+  const body = await response.json().catch(() => null) as { error?: string } | null;
+  if (!response.ok) throw new Error(body?.error || 'Could not save the import queue record to Google Drive.');
+}
+
 export default function WisdomImportCenter({ session, onBookAdded }: WisdomImportCenterProps) {
   const [files, setFiles] = useState<WisdomImportFile[]>([]);
   const [selectedId, setSelectedId] = useState('');
@@ -499,6 +546,9 @@ export default function WisdomImportCenter({ session, onBookAdded }: WisdomImpor
   const [urlError, setUrlError] = useState('');
   const [driveBusy, setDriveBusy] = useState(false);
   const [googleScriptsReady, setGoogleScriptsReady] = useState(false);
+  const [driveConnection, setDriveConnection] = useState<{ configured: boolean; connected: boolean; loading: boolean; metadataReady: boolean; rootFolderName?: string | null }>({ configured: false, connected: false, loading: true, metadataReady: false });
+  const [driveConnectionBusy, setDriveConnectionBusy] = useState(false);
+  const [driveConnectionMessage, setDriveConnectionMessage] = useState('');
   const [integrationMessage, setIntegrationMessage] = useState('');
   const [malwareScanningAvailable, setMalwareScanningAvailable] = useState(false);
   const [maxFileBytes, setMaxFileBytes] = useState(DEFAULT_MAX_FILE_BYTES);
@@ -506,6 +556,7 @@ export default function WisdomImportCenter({ session, onBookAdded }: WisdomImpor
   const [error, setError] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
   const cameraInput = useRef<HTMLInputElement>(null);
+  const restoredStoragePaths = useRef(new Set<string>());
   const selectedFile = files.find((item) => item.id === selectedId) ?? null;
   const googleConfigured = Boolean(GOOGLE_API_KEY && GOOGLE_CLIENT_ID && GOOGLE_APP_ID);
   const filesRef = useRef(files);
@@ -543,6 +594,48 @@ export default function WisdomImportCenter({ session, onBookAdded }: WisdomImpor
     return () => { active = false; };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    const callbackStatus = new URLSearchParams(window.location.search).get('drive');
+    if (callbackStatus === 'connected') {
+      setDriveConnectionMessage('Google Drive is connected and your private AOL_WISDOM_LIBRARY folder is ready.');
+    } else if (callbackStatus === 'error') {
+      setDriveConnectionMessage('Google Drive could not be connected. Check the server setup and try again.');
+    }
+    if (callbackStatus) {
+      const callbackUrl = new URL(window.location.href);
+      callbackUrl.searchParams.delete('drive');
+      window.history.replaceState(window.history.state, '', callbackUrl);
+    }
+
+    void fetch('/api/wisdom/drive/status', {
+      headers: { authorization: `Bearer ${session.access_token}` },
+      cache: 'no-store',
+    })
+      .then(async (response) => {
+        const body = await response.json() as { configured?: boolean; connected?: boolean; metadataReady?: boolean; rootFolderName?: string | null; error?: string };
+        if (!response.ok) throw new Error(body.error || 'Could not read the Google Drive connection status.');
+        return body;
+      })
+      .then((status) => {
+        if (active) setDriveConnection({
+          configured: status.configured === true,
+          connected: status.connected === true,
+          loading: false,
+          metadataReady: status.metadataReady === true,
+          rootFolderName: status.rootFolderName,
+        });
+        if (status.error) setDriveConnectionMessage(status.error);
+      })
+      .catch((statusError: unknown) => {
+        if (active) {
+          setDriveConnection((current) => ({ ...current, loading: false }));
+          setDriveConnectionMessage(errorText(statusError));
+        }
+      });
+    return () => { active = false; };
+  }, [session.access_token]);
+
   useEffect(() => () => {
     filesRef.current.forEach((item) => URL.revokeObjectURL(item.previewUrl));
   }, []);
@@ -559,14 +652,14 @@ export default function WisdomImportCenter({ session, onBookAdded }: WisdomImpor
       const bytes = new Uint8Array(await item.file.slice(0, 16).arrayBuffer());
       const detected = fileTypeFromSignature(item.file.name, bytes, item.file.type);
       if (detected.kind !== item.kind) throw new Error('The selected file type changed. Choose the file again.');
-      let storagePath = item.storagePath;
+      let driveFileId = item.driveFileId;
       let malwareScan = item.malwareScan;
-      if (!storagePath) {
+      if (!driveFileId) {
         updateFile(item.id, { stage: 'uploading' });
-        const uploaded = await uploadToPrivateStorage(item.file, session.access_token, (progress) => updateFile(item.id, { progress }));
-        storagePath = uploaded.storagePath;
+        const uploaded = await uploadToGoogleDrive(item.file, session.access_token, item.id, (progress) => updateFile(item.id, { progress }));
+        driveFileId = uploaded.fileId;
         malwareScan = uploaded.malwareScan;
-        updateFile(item.id, { storagePath, malwareScan, stage: 'uploading', progress: 100 });
+        updateFile(item.id, { driveFileId, malwareScan, stage: 'uploading', progress: 100 });
       }
       updateFile(item.id, { stage: 'extracting', progress: 0 });
       let sections: ExtractedSection[];
@@ -591,11 +684,89 @@ export default function WisdomImportCenter({ session, onBookAdded }: WisdomImpor
       if (extractedCharacters > MAX_EXTRACTED_CHARACTERS) {
         throw new Error('The extracted text exceeds 1.5 million characters. Split the document into smaller files.');
       }
-      updateFile(item.id, { stage: 'ready', progress: 100, sections, pageCount, ocrCompleted, processedLanguage: item.sourceLanguage, retryAdd: false, error: '' });
+      const processedItem = {
+        ...item,
+        driveFileId,
+        malwareScan,
+        stage: 'ready' as const,
+        progress: 100,
+        sections,
+        pageCount,
+        ocrCompleted,
+        processedLanguage: item.sourceLanguage,
+        retryAdd: false,
+        error: '',
+      };
+      await saveImportQueueRecord(session.access_token, processedItem, 'ready');
+      updateFile(item.id, processedItem);
     } catch (processError) {
       updateFile(item.id, { stage: 'error', error: errorText(processError) });
     }
   };
+
+  useEffect(() => {
+    let active = true;
+    const restorePendingUploads = async () => {
+      try {
+        const response = await fetch('/api/wisdom/import/queue', {
+          headers: { authorization: `Bearer ${session.access_token}` },
+          cache: 'no-store',
+        });
+        const body = await response.json().catch(() => null) as { imports?: DriveImportRecord[]; error?: string } | null;
+        if (!response.ok || !body?.imports) throw new Error(body?.error || 'Could not read the Google Drive import queue.');
+        for (const record of body.imports) {
+          if (!active) return;
+          if (!record.file_id || !record.file_name) continue;
+          if (restoredStoragePaths.current.has(record.file_id)
+            || filesRef.current.some((item) => item.driveFileId === record.file_id)) continue;
+          const fileResponse = await fetch(
+            `/api/wisdom/import/queue/${encodeURIComponent(record.import_id)}/file`,
+            { headers: { authorization: `Bearer ${session.access_token}` }, cache: 'no-store' },
+          );
+          if (!fileResponse.ok) {
+            const fileError = await fileResponse.json().catch(() => null) as { error?: string } | null;
+            throw new Error(fileError?.error || `The source file "${record.file_name}" could not be restored.`);
+          }
+          const blob = await fileResponse.blob();
+          const file = new File([blob], record.file_name, {
+            type: blob.type || record.mime_type || typeByExtension[extensionOf(record.file_name)]?.mime || '',
+          });
+          const signature = fileTypeFromSignature(file.name, new Uint8Array(await file.slice(0, 16).arrayBuffer()), file.type);
+          const item = makeImportFile(file, signature.kind);
+          item.id = /^[0-9a-f-]{36}$/i.test(record.import_id) ? record.import_id : crypto.randomUUID();
+          item.driveFileId = record.file_id;
+          item.malwareScan = record.malware_scan === 'clean' ? 'clean' : 'not_configured';
+          item.title = record.title || initialTitle(record.file_name);
+          item.author = record.author || '';
+          item.sourceLanguage = record.source_language || 'English';
+          item.processedLanguage = record.processed_language || '';
+          item.targetLanguage = record.target_language || 'Bengali';
+          item.documentType = record.document_type || documentTypeLabels[signature.kind];
+          item.category = record.category || 'General';
+          item.description = record.description || '';
+          item.permissionConfirmed = record.permission_confirmed === true;
+          item.pageCount = Number.isSafeInteger(record.page_count) ? record.page_count ?? null : null;
+          item.ocrCompleted = record.ocr_completed === true;
+          item.sections = Array.isArray(record.sections) ? record.sections : [];
+          item.bookId = record.book_id || '';
+          const hasReviewData = item.sections.some((section) => section.paragraphs.length);
+          item.stage = record.status === 'added' && item.bookId
+            ? 'added'
+            : hasReviewData ? 'ready' : 'queued';
+          restoredStoragePaths.current.add(record.file_id);
+          setFiles((current) => current.some((existing) => existing.driveFileId === record.file_id)
+            ? current
+            : [...current, item]);
+          setSelectedId((current) => current || item.id);
+          if (item.stage === 'queued') await processLocalFile(item);
+        }
+      } catch (restoreError) {
+        if (active) setError(`Could not restore pending uploads: ${errorText(restoreError)}`);
+      }
+    };
+    void restorePendingUploads();
+    return () => { active = false; };
+  }, [session.access_token]);
 
   const enqueueFiles = async (incoming: FileList | File[]) => {
     const selected = Array.from(incoming);
@@ -733,6 +904,44 @@ export default function WisdomImportCenter({ session, onBookAdded }: WisdomImpor
     }
   };
 
+  const connectGoogleDrive = async () => {
+    setDriveConnectionBusy(true);
+    setDriveConnectionMessage('');
+    try {
+      const response = await fetch('/api/wisdom/drive/connect', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${session.access_token}` },
+      });
+      const body = await response.json() as { authorizationUrl?: string; error?: string };
+      if (!response.ok || !body.authorizationUrl) {
+        throw new Error(body.error || 'Could not start Google Drive authorization.');
+      }
+      window.location.assign(body.authorizationUrl);
+    } catch (connectError) {
+      setDriveConnectionMessage(errorText(connectError));
+      setDriveConnectionBusy(false);
+    }
+  };
+
+  const disconnectGoogleDrive = async () => {
+    setDriveConnectionBusy(true);
+    setDriveConnectionMessage('');
+    try {
+      const response = await fetch('/api/wisdom/drive/disconnect', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${session.access_token}` },
+      });
+      const body = await response.json() as { connected?: boolean; error?: string };
+      if (!response.ok) throw new Error(body.error || 'Could not disconnect Google Drive.');
+      setDriveConnection({ configured: true, connected: body.connected === true, loading: false, metadataReady: false });
+      setDriveConnectionMessage('Google Drive has been disconnected.');
+    } catch (disconnectError) {
+      setDriveConnectionMessage(errorText(disconnectError));
+    } finally {
+      setDriveConnectionBusy(false);
+    }
+  };
+
   const addToLibrary = async (item: WisdomImportFile) => {
     if (!item.permissionConfirmed) {
       updateFile(item.id, { error: 'Confirm that you have permission to use this document before adding it.' });
@@ -742,29 +951,38 @@ export default function WisdomImportCenter({ session, onBookAdded }: WisdomImpor
       updateFile(item.id, { error: 'Extract some text before adding this document to your library.' });
       return;
     }
+    if (!item.driveFileId) {
+      updateFile(item.id, { error: 'The source file has not finished saving to Google Drive.' });
+      return;
+    }
     updateFile(item.id, { stage: 'adding', error: '' });
     try {
-      const { data, error: importError } = await supabase.rpc('create_wisdom_import', {
-        p_title: item.title.trim(),
-        p_author: item.author.trim() || null,
-        p_source_language: item.sourceLanguage,
-        p_target_language: item.targetLanguage,
-        p_document_type: item.documentType,
-        p_category: item.category.trim() || 'General',
-        p_description: item.description.trim(),
-        p_usage_permission_confirmed: item.permissionConfirmed,
-        p_storage_path: item.storagePath,
-        p_file_name: item.file.name,
-        p_mime_type: typeByExtension[extensionOf(item.file.name)]?.mime,
-        p_size_bytes: item.file.size,
-        p_page_count: item.pageCount,
-        p_extraction_status: item.ocrCompleted ? 'ocr_completed' : 'ready',
-        p_malware_scan_status: item.malwareScan,
-        p_sections: item.sections,
+      const response = await fetch('/api/wisdom/library/import', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${session.access_token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          import_id: item.id,
+          fileId: item.driveFileId,
+          title: item.title.trim(),
+          author: item.author.trim() || null,
+          source_language: item.sourceLanguage,
+          target_language: item.targetLanguage,
+          document_type: item.documentType,
+          category: item.category.trim() || 'General',
+          description: item.description.trim(),
+          usage_permission_confirmed: item.permissionConfirmed,
+          size_bytes: item.file.size,
+          page_count: item.pageCount,
+          extraction_status: item.ocrCompleted ? 'ocr_completed' : 'ready',
+          malware_scan_status: item.malwareScan,
+          sections: item.sections,
+        }),
       });
-      if (importError) throw importError;
-      if (typeof data !== 'string') throw new Error('The database did not return the new book ID.');
-      updateFile(item.id, { stage: 'added', bookId: data, progress: 100, retryAdd: false, error: '' });
+      const body = await response.json().catch(() => null) as { id?: string; error?: string } | null;
+      if (!response.ok || !body?.id) throw new Error(body?.error || 'The book could not be saved to Google Drive.');
+      const completedItem = { ...item, stage: 'added' as const, bookId: body.id, progress: 100, retryAdd: false, error: '' };
+      await saveImportQueueRecord(session.access_token, completedItem, 'added', body.id);
+      updateFile(item.id, completedItem);
       try {
         await onBookAdded();
       } catch {
@@ -776,7 +994,7 @@ export default function WisdomImportCenter({ session, onBookAdded }: WisdomImpor
   };
 
   const retryFile = async (item: WisdomImportFile) => {
-    if (item.retryAdd && item.sections.length && item.storagePath) {
+    if (item.retryAdd && item.sections.length && item.driveFileId) {
       updateFile(item.id, { stage: 'ready', retryAdd: false, error: '' });
       return;
     }
@@ -785,9 +1003,9 @@ export default function WisdomImportCenter({ session, onBookAdded }: WisdomImpor
 
   const removeFile = async (item: WisdomImportFile) => {
     setError('');
-    if (item.storagePath && item.stage !== 'added') {
+    if (item.driveFileId) {
       try {
-        await removePrivateFile(session.access_token, item.storagePath);
+        await saveImportQueueRecord(session.access_token, item, 'dismissed');
       } catch (removeError) {
         setError(errorText(removeError));
         return;
@@ -851,6 +1069,18 @@ export default function WisdomImportCenter({ session, onBookAdded }: WisdomImpor
             <button type="button" onClick={() => void importFromGoogleDrive()} disabled={driveBusy || (googleConfigured && !googleScriptsReady)} className="flex min-h-12 items-center justify-between gap-3 rounded-lg border border-[#e0d9ca] bg-white px-4 text-left text-sm font-semibold text-[#40574b] hover:border-[#bdaa7f] disabled:cursor-wait disabled:opacity-60"><span className="flex items-center gap-3"><span className="grid size-8 place-items-center rounded-md bg-[#f3f1e9] text-[#6c7068]"><FolderOpen size={16} /></span><span>{driveBusy ? 'Connecting to Google Drive…' : googleConfigured && !googleScriptsReady ? 'Loading Google Picker…' : 'Import from Google Drive'}</span></span><ArrowRight size={15} /></button>
             <button type="button" onClick={() => cameraInput.current?.click()} className="flex min-h-12 items-center justify-between gap-3 rounded-lg border border-[#e0d9ca] bg-white px-4 text-left text-sm font-semibold text-[#40574b] hover:border-[#bdaa7f]"><span className="flex items-center gap-3"><span className="grid size-8 place-items-center rounded-md bg-[#f3f1e9] text-[#6c7068]"><ImagePlus size={16} /></span><span>Scan with camera</span></span><ArrowRight size={15} /></button>
           </div>
+          <div className="mt-4 rounded-lg border border-[#dce4d9] bg-[#f4f7f1] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div><p className="text-sm font-semibold text-[#40574b]">Google Drive knowledge library</p><p className="mt-1 text-xs leading-5 text-[#788078]">Original files, extracted text, books, edits, translations, and import history are stored in your private Google Drive library. Supabase verifies sign-in and ownership.{driveConnection.loading ? ' Checking connection status…' : driveConnection.connected && !driveConnection.metadataReady ? ' Drive is connected, but the ownership-metadata migration must be applied before library operations are enabled.' : driveConnection.connected ? ` ${driveConnection.rootFolderName || 'AOL_WISDOM_LIBRARY'} is connected.` : driveConnection.configured ? ' Connect your Google Drive to continue.' : ' Server-side Google Drive setup is required.'}</p></div>
+              <div className="flex flex-wrap gap-2">
+                {!driveConnection.connected && <button type="button" onClick={() => void connectGoogleDrive()} disabled={driveConnection.loading || driveConnectionBusy || !driveConnection.configured} className="inline-flex min-h-10 items-center gap-2 rounded-md bg-[#183d32] px-3 text-xs font-semibold text-white hover:bg-[#244e41] disabled:cursor-not-allowed disabled:opacity-50">{driveConnectionBusy ? <LoaderCircle size={14} className="animate-spin" /> : <FolderOpen size={14} />}{driveConnection.loading ? 'Checking…' : driveConnection.configured ? 'Connect Google Drive' : 'Setup required'}</button>}
+                {driveConnection.connected && <button type="button" onClick={() => void connectGoogleDrive()} disabled={driveConnectionBusy} className="min-h-10 rounded-md border border-[#cfc5b2] bg-white px-3 text-xs font-semibold text-[#40574b] disabled:opacity-50">{driveConnectionBusy ? 'Connecting…' : 'Reconnect'}</button>}
+                {driveConnection.connected && <button type="button" onClick={() => void disconnectGoogleDrive()} disabled={driveConnectionBusy} className="min-h-10 rounded-md border border-[#cfc5b2] bg-white px-3 text-xs font-semibold text-[#7b4c42] disabled:opacity-50">Disconnect</button>}
+              </div>
+            </div>
+            {driveConnectionMessage && <p role="status" className="mt-3 text-xs leading-5 text-[#775e2b]">{driveConnectionMessage}</p>}
+            {!driveConnection.configured && <p className="mt-2 text-[11px] leading-5 text-[#878b82]">Set the Google Drive OAuth credentials and token encryption key on the server. Supabase is used only to verify your sign-in.</p>}
+          </div>
           <form onSubmit={importFromUrl} className="mt-5 rounded-lg border border-[#e4ded2] bg-white p-4">
             <label htmlFor="wisdom-import-url" className="block text-sm font-semibold text-[#40574b]">Import from a public document URL</label>
             <p className="mt-1 text-xs leading-5 text-[#83877e]">Only direct HTTPS document links to public servers are accepted. Private and local networks are blocked.</p>
@@ -911,9 +1141,9 @@ export default function WisdomImportCenter({ session, onBookAdded }: WisdomImpor
                   </div> : <p className="p-4 text-xs text-[#8a8d83]">Text preview will appear after extraction.</p>}
                 </div>
                 <label className="flex cursor-pointer items-start gap-2.5 rounded-md border border-[#e7dfd0] bg-[#f8f5ec] p-3 text-xs leading-5 text-[#526258]"><input type="checkbox" checked={selectedFile.permissionConfirmed} onChange={(event) => updateMetadata({ permissionConfirmed: event.target.checked })} className="mt-0.5 accent-[#183d32]" /><span>I confirm that I own this content or have permission to upload and use it in this workspace.</span></label>
-                {selectedFile.malwareScan === 'not_configured' && selectedFile.storagePath && <p className="text-[10px] leading-4 text-[#8b7752]">Malware scanning is not configured on this server. File type and size checks are still enforced.</p>}
+                {selectedFile.malwareScan === 'not_configured' && selectedFile.driveFileId && <p className="text-[10px] leading-4 text-[#8b7752]">Malware scanning is not configured on this server. File type and size checks are still enforced.</p>}
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#eee9e0] pt-3">
-                  <button type="button" onClick={() => void removeFile(selectedFile)} disabled={selectedFile.stage === 'adding'} className="inline-flex min-h-10 items-center gap-2 rounded-md px-3 text-xs font-semibold text-[#8b5a4b] hover:bg-[#fff1ec] disabled:opacity-50"><Trash2 size={14} />Remove</button>
+                  <button type="button" onClick={() => void removeFile(selectedFile)} disabled={selectedFile.stage === 'adding'} className="inline-flex min-h-10 items-center gap-2 rounded-md px-3 text-xs font-semibold text-[#8b5a4b] hover:bg-[#fff1ec] disabled:opacity-50"><Trash2 size={14} />Remove from queue</button>
                   <div className="flex flex-wrap gap-2">
                     {selectedFile.stage === 'error' && <button type="button" onClick={() => void retryFile(selectedFile)} className="inline-flex min-h-10 items-center gap-2 rounded-md border border-[#ded4be] bg-white px-3 text-xs font-semibold text-[#56644e] hover:bg-[#f8f5ec]"><RefreshCw size={14} />Retry</button>}
                     {selectedFile.stage === 'ready' && <button type="button" onClick={() => void addToLibrary(selectedFile)} disabled={!selectedFile.title.trim() || !selectedFile.permissionConfirmed} className="inline-flex min-h-10 items-center gap-2 rounded-md bg-[#183d32] px-4 text-xs font-semibold text-white hover:bg-[#244e41] disabled:cursor-not-allowed disabled:opacity-50"><Plus size={15} />Add to library</button>}
@@ -967,7 +1197,7 @@ function FilePreview({ item }: { item: WisdomImportFile }) {
 }
 
 function StatusTimeline({ item }: { item: WisdomImportFile }) {
-  const uploaded = Boolean(item.storagePath);
+  const uploaded = Boolean(item.driveFileId);
   const extracted = ['ocr', 'ready', 'adding', 'added'].includes(item.stage);
   const reviewed = ['ready', 'adding', 'added'].includes(item.stage);
   const added = item.stage === 'added';
