@@ -31,3 +31,12 @@ test('studio preserves originals and separates human translations from source te
   assert.doesNotMatch(importCenter, /item\.fileId/);
   assert.match(importCenter, /item\.driveFileId/);
 });
+
+test('studio overview reflects library records and links to the existing import center', async () => {
+  assert.match(studio, /const booksInReview = books\.filter\(\(item\) => item\.publication_status === 'in_review'\)\.length/);
+  assert.match(studio, /const publishedBooks = books\.filter\(\(item\) => item\.publication_status === 'published'\)\.length/);
+  assert.match(studio, /const recentBooks = useMemo\(\s*\(\) => \[\.\.\.books\]\.sort/);
+  assert.match(studio, /href=\{`\$\{studioPath\}\/library#import-center`\}/);
+  const importCenter = await readFile(new URL('../src/components/WisdomImportCenter.tsx', import.meta.url), 'utf8');
+  assert.match(importCenter, /id="import-center"/);
+});

@@ -107,6 +107,12 @@ export default function WisdomStudio({ session, bookId }: WisdomStudioProps) {
     const query = search.trim().toLowerCase();
     return books.filter((item) => !query || `${item.title} ${item.author ?? ''}`.toLowerCase().includes(query));
   }, [books, search]);
+  const recentBooks = useMemo(
+    () => [...books].sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)),
+    [books],
+  );
+  const booksInReview = books.filter((item) => item.publication_status === 'in_review').length;
+  const publishedBooks = books.filter((item) => item.publication_status === 'published').length;
 
   const loadBooks = async () => {
     const result = await studioRequest<{ books: WisdomBook[] }>(session, '/api/wisdom/library/books');
@@ -273,14 +279,15 @@ export default function WisdomStudio({ session, bookId }: WisdomStudioProps) {
 
   const header = (
     <header className="sticky top-0 z-20 border-b border-[#e7e1d5] bg-[#f7f4ec]/95 backdrop-blur">
-      <div className="mx-auto flex min-h-16 max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-7">
+      <div className="mx-auto flex min-h-[72px] max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-7">
         <a href={studioPath} className="flex items-center gap-3" aria-label="AOL Wisdom Studio home">
           <span className="grid size-10 place-items-center rounded-full bg-[#183d32] text-[#c6a15b]"><BookOpen size={20} /></span>
           <span className="leading-tight"><span className="block font-serif text-base font-semibold text-[#183d32]">AOL Wisdom Studio</span><span className="hidden text-[10px] font-semibold uppercase tracking-[0.16em] text-[#788078] sm:block">Preserve the wisdom. Connect the world.</span></span>
         </a>
         <nav className="flex items-center gap-1 sm:gap-2" aria-label="Studio navigation">
-          <a href={studioPath} aria-current={!bookId && !isLibrary ? 'page' : undefined} className="hidden min-h-10 items-center gap-2 rounded-md px-3 text-sm font-medium text-[#51645a] hover:bg-[#ece8dd] sm:inline-flex"><BookOpen size={16} />Overview</a>
-          <a href={`${studioPath}/library`} aria-current={isLibrary ? 'page' : undefined} className="inline-flex min-h-10 items-center gap-2 rounded-md px-3 text-sm font-medium text-[#51645a] hover:bg-[#ece8dd]"><Library size={16} /><span className="hidden sm:inline">My library</span></a>
+          <a href={studioPath} aria-current={!bookId && !isLibrary ? 'page' : undefined} className={`hidden min-h-10 items-center gap-2 rounded-md px-3 text-sm font-medium sm:inline-flex ${!bookId && !isLibrary ? 'bg-[#e9e6db] text-[#183d32]' : 'text-[#51645a] hover:bg-[#ece8dd]'}`}><BookOpen size={16} />Overview</a>
+          <a href={`${studioPath}/library#import-center`} className="inline-flex min-h-10 items-center gap-2 rounded-md px-3 text-sm font-medium text-[#51645a] hover:bg-[#ece8dd]"><FileText size={16} /><span className="hidden md:inline">Import center</span></a>
+          <a href={`${studioPath}/library`} aria-current={isLibrary ? 'page' : undefined} className={`inline-flex min-h-10 items-center gap-2 rounded-md px-3 text-sm font-medium ${isLibrary ? 'bg-[#e9e6db] text-[#183d32]' : 'text-[#51645a] hover:bg-[#ece8dd]'}`}><Library size={16} /><span className="hidden sm:inline">My library</span></a>
           <button type="button" onClick={signOut} disabled={signingOut} className="inline-flex min-h-10 items-center gap-2 rounded-md border border-[#d9d2c4] px-3 text-sm font-medium text-[#526258] hover:bg-white disabled:opacity-60"><LogOut size={15} /><span className="hidden sm:inline">{signingOut ? 'Signing out…' : 'Sign out'}</span></button>
         </nav>
       </div>
@@ -369,23 +376,64 @@ export default function WisdomStudio({ session, bookId }: WisdomStudioProps) {
   return (
     <main className="min-h-screen bg-[#f5f0e6] text-[#252b29]">
       {header}
-      <div className="mx-auto max-w-[1320px] px-4 py-8 sm:px-7 sm:py-12">
+      <div className="mx-auto max-w-[1320px] px-4 py-7 sm:px-7 sm:py-10">
         {bookId && error && <ErrorBanner message={error} />}
-        <div className="flex flex-wrap items-end justify-between gap-5">
-          <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#9a7941]">Your editorial workspace</p><h1 className="mt-2 font-serif text-3xl leading-tight text-[#183d32] sm:text-4xl">{isLibrary ? 'Your book library' : `Welcome back${session.user.user_metadata?.full_name ? `, ${session.user.user_metadata.full_name}` : ''}`}</h1><p className="mt-3 max-w-xl text-sm leading-6 text-[#68746d]">{isLibrary ? 'Every book, chapter and translation project in one considered space.' : 'Every language deserves the wisdom. Continue your translation and publishing journey.'}</p></div>
-          <button type="button" onClick={() => { setShowBookForm(true); setError(''); }} className="inline-flex min-h-11 items-center gap-2 rounded-md bg-[#183d32] px-4 text-sm font-semibold text-white transition hover:bg-[#244e41]"><Plus size={17} />Create a book</button>
-        </div>
+        {!isLibrary ? (
+          <>
+            <section className="relative isolate overflow-hidden rounded-xl border border-[#345a49] bg-[#183d32] px-6 py-8 text-[#f5f0e6] shadow-[0_16px_44px_rgba(29,55,43,0.12)] sm:px-10 sm:py-11">
+              <div aria-hidden="true" className="absolute -right-24 -top-36 -z-10 size-[29rem] rounded-full border border-white/10" />
+              <div aria-hidden="true" className="absolute -right-6 -top-28 -z-10 size-[22rem] rounded-full border border-[#c6a15b]/30" />
+              <div className="relative z-10 max-w-3xl">
+                <p className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-[#d9bb7a]"><Sparkles size={14} />AOL Wisdom Studio</p>
+                <h1 className="mt-5 max-w-2xl font-serif text-4xl leading-[1.08] sm:text-5xl">Wisdom, carried forward.</h1>
+                <p className="mt-4 max-w-xl text-sm leading-7 text-[#d0d8ce] sm:text-base">A thoughtful space to preserve original teachings, shape translations, and prepare each book for human review.</p>
+                <div className="mt-7 flex flex-wrap gap-3">
+                  <a href={`${studioPath}/library`} className="inline-flex min-h-11 items-center gap-2 rounded-md bg-[#d2b578] px-4 text-sm font-semibold text-[#183d32] transition hover:bg-[#e1c98f]">Explore my library <ArrowRight size={16} /></a>
+                  <button type="button" onClick={() => { setShowBookForm(true); setError(''); }} className="inline-flex min-h-11 items-center gap-2 rounded-md border border-white/25 px-4 text-sm font-semibold text-white transition hover:bg-white/10"><Plus size={16} />Create a book</button>
+                </div>
+              </div>
+            </section>
 
-        {!isLibrary && <section className="mt-8 grid gap-4 lg:grid-cols-[1.4fr_0.6fr]">
-          <div className="relative overflow-hidden rounded-lg bg-[#183d32] px-6 py-7 text-[#f5f0e6] sm:px-9 sm:py-10">
-            <div className="relative z-10 max-w-xl"><span className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-[#d9bb7a]"><Sparkles size={14} />AOL Wisdom Studio</span><h2 className="mt-5 max-w-lg font-serif text-3xl leading-tight sm:text-4xl">Every Language Deserves the Wisdom.</h2><p className="mt-3 max-w-md text-sm leading-6 text-[#d0d8ce]">Translate with care. Preserve meaning. Publish with people at the heart of every decision.</p><a href={`${studioPath}/library`} className="mt-6 inline-flex min-h-10 items-center gap-2 rounded-md bg-[#c6a15b] px-4 text-sm font-semibold text-[#183d32] hover:bg-[#d4b674]">Open my library <ArrowRight size={16} /></a></div>
-            <div aria-hidden="true" className="absolute -right-10 -top-20 size-72 rounded-full border border-white/10" /><div aria-hidden="true" className="absolute -right-2 -top-12 size-56 rounded-full border border-[#c6a15b]/30" />
+            <section aria-label="Library overview" className="mt-5 grid gap-3 sm:grid-cols-3">
+              <StatCard label="Books in library" value={String(books.length)} detail="Your saved book projects" icon={<Library size={18} />} />
+              <StatCard label="In review" value={String(booksInReview)} detail="Book projects awaiting review" icon={<Clock3 size={18} />} />
+              <StatCard label="Published" value={String(publishedBooks)} detail="Published book projects" icon={<Check size={18} />} />
+            </section>
+
+            <section className="mt-8 grid gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(260px,0.75fr)]">
+              <div className="rounded-xl border border-[#e1dbcf] bg-[#fbfaf6] p-5 sm:p-7">
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  <div><p className="text-[10px] font-bold uppercase tracking-[0.17em] text-[#9a7941]">Your workspace</p><h2 className="mt-1 font-serif text-2xl text-[#183d32]">Continue your work</h2></div>
+                  {recentBooks.length > 0 && <a href={`${studioPath}/library`} className="text-sm font-semibold text-[#52685b] hover:text-[#183d32]">All books <ArrowRight className="ml-1 inline" size={15} /></a>}
+                </div>
+                {recentBooks[0] ? (
+                  <a href={`${studioPath}/books/${recentBooks[0].id}`} className="group mt-5 flex flex-col gap-4 rounded-lg border border-[#e4ded2] bg-white p-4 transition hover:border-[#c6a15b] sm:flex-row sm:items-center sm:p-5">
+                    <span className="grid size-14 shrink-0 place-items-center rounded-lg bg-[#e8ecdf] text-[#375848]"><BookOpen size={24} /></span>
+                    <span className="min-w-0 flex-1"><span className="block truncate font-serif text-xl text-[#183d32] group-hover:text-[#536d48]">{recentBooks[0].title}</span><span className="mt-1 block text-sm text-[#748078]">{recentBooks[0].author || 'Author not added'} · {recentBooks[0].source_language} → {recentBooks[0].target_language}</span><span className="mt-2 block text-xs text-[#8a8e84]">Last updated {formatDate(recentBooks[0].updated_at)}</span></span>
+                    <span className="inline-flex min-h-10 items-center gap-2 self-start rounded-md bg-[#183d32] px-3 text-xs font-semibold text-white sm:self-center">Open workspace <ArrowRight size={15} /></span>
+                  </a>
+                ) : (
+                  <div className="mt-5 rounded-lg border border-dashed border-[#d7cebd] bg-white/70 px-5 py-8 text-center">
+                    <BookOpen className="mx-auto text-[#9a7941]" size={27} />
+                    <p className="mt-3 font-serif text-lg text-[#40574b]">Your first book starts here</p>
+                    <p className="mt-1 text-sm leading-6 text-[#7b8178]">Create a book or import a document to begin your library.</p>
+                    <button type="button" onClick={() => { setShowBookForm(true); setError(''); }} className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-md border border-[#cfc6b4] px-3 text-sm font-semibold text-[#405a4f] hover:bg-[#f8f6f0]"><Plus size={15} />Create a book</button>
+                  </div>
+                )}
+              </div>
+              <div className="rounded-xl border border-[#e1dbcf] bg-[#f0ede3] p-5 sm:p-7">
+                <p className="text-[10px] font-bold uppercase tracking-[0.17em] text-[#9a7941]">Editorial principle</p>
+                <p className="mt-4 font-serif text-2xl leading-8 text-[#31443a]">Preserve the source. Let people approve the meaning.</p>
+                <p className="mt-3 text-sm leading-6 text-[#737b72]">Original passages, translation drafts, and human edits stay distinct in your workflow.</p>
+              </div>
+            </section>
+          </>
+        ) : (
+          <div className="flex flex-wrap items-end justify-between gap-5">
+            <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#9a7941]">Your editorial workspace</p><h1 className="mt-2 font-serif text-3xl leading-tight text-[#183d32] sm:text-4xl">Your book library</h1><p className="mt-3 max-w-xl text-sm leading-6 text-[#68746d]">Every book, chapter, and translation project in one considered space.</p></div>
+            <button type="button" onClick={() => { setShowBookForm(true); setError(''); }} className="inline-flex min-h-11 items-center gap-2 rounded-md bg-[#183d32] px-4 text-sm font-semibold text-white transition hover:bg-[#244e41]"><Plus size={17} />Create a book</button>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
-            <StatCard label="My books" value={String(books.length).padStart(2, '0')} detail="Personal translation projects" icon={<Library size={18} />} />
-            <div className="rounded-lg border border-[#e1dbcf] bg-[#fbfaf6] p-5"><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#9a7941]">Editorial principle</p><p className="mt-3 font-serif text-lg leading-7 text-[#31443a]">AI can assist the work. People approve the meaning.</p><p className="mt-2 text-xs leading-5 text-[#7a8179]">Original text, machine draft and human edits stay separate.</p></div>
-          </div>
-        </section>}
+        )}
 
         {isLibrary && <WisdomImportCenter session={session} onBookAdded={loadBooks} />}
 
@@ -420,7 +468,27 @@ function StatCard({ label, value, detail, icon }: { label: string; value: string
 
 function BookCard({ book }: { book: WisdomBook }) {
   const statusLabel = book.publication_status.replace('_', ' ');
-  return <a href={`${studioPath}/books/${book.id}`} className="group flex min-h-48 flex-col rounded-lg border border-[#e1dbcf] bg-[#fbfaf6] p-5 transition hover:-translate-y-0.5 hover:border-[#c6a15b] hover:shadow-[0_8px_24px_rgba(54,58,47,0.07)]"><div className="flex items-start justify-between gap-3"><span className="grid size-11 place-items-center rounded-md bg-[#e8ecdf] text-[#375848]"><BookOpen size={20} /></span><span className="rounded-full bg-[#f0ecdf] px-2.5 py-1 text-[10px] font-bold capitalize text-[#77623a]">{statusLabel}</span></div><h3 className="mt-5 font-serif text-xl text-[#183d32] group-hover:text-[#536d48]">{book.title}</h3><p className="mt-1 text-sm text-[#748078]">{book.author || 'Author not added'}</p><div className="mt-auto flex items-center justify-between pt-5 text-xs text-[#8a8e84]"><span>{book.source_language} → {book.target_language}</span><span>Edited {formatDate(book.updated_at)}</span></div></a>;
+  const statusClass = book.publication_status === 'published'
+    ? 'bg-[#e6efe5] text-[#456549]'
+    : book.publication_status === 'in_review'
+      ? 'bg-[#f3eddc] text-[#77623a]'
+      : 'bg-[#eeece5] text-[#6d746a]';
+  return (
+    <a href={`${studioPath}/books/${book.id}`} className="group flex min-h-56 flex-col overflow-hidden rounded-xl border border-[#e1dbcf] bg-[#fbfaf6] transition hover:-translate-y-0.5 hover:border-[#c6a15b] hover:shadow-[0_12px_30px_rgba(54,58,47,0.08)]">
+      <div className="flex items-start justify-between gap-3 border-b border-[#ebe6dc] bg-[#f2efe6] px-5 py-4">
+        <span className="grid size-10 place-items-center rounded-lg border border-[#dfe2d4] bg-[#e8ecdf] text-[#375848]"><BookOpen size={19} /></span>
+        <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold capitalize ${statusClass}`}>{statusLabel}</span>
+      </div>
+      <div className="flex flex-1 flex-col p-5">
+        <h3 className="line-clamp-2 font-serif text-xl leading-7 text-[#183d32] group-hover:text-[#536d48]">{book.title}</h3>
+        <p className="mt-1 text-sm text-[#748078]">{book.author || 'Author not added'}</p>
+        <div className="mt-auto flex flex-wrap items-end justify-between gap-2 pt-5 text-xs text-[#8a8e84]">
+          <span>{book.source_language} <span aria-hidden="true">→</span> {book.target_language}</span>
+          <span>Updated {formatDate(book.updated_at)}</span>
+        </div>
+      </div>
+    </a>
+  );
 }
 
 function ErrorBanner({ message }: { message: string }) {

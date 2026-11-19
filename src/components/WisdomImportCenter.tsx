@@ -1036,7 +1036,7 @@ export default function WisdomImportCenter({ session, onBookAdded }: WisdomImpor
   const selectedText = selectedFile?.sections.flatMap((section) => section.paragraphs).reduce((total, paragraph) => total + paragraph.text.length, 0) ?? 0;
 
   return (
-    <section className="mt-8 rounded-xl border border-[#ded6c6] bg-[#fbfaf6] shadow-[0_8px_28px_rgba(54,58,47,0.045)]" aria-labelledby="wisdom-import-heading">
+    <section id="import-center" className="mt-8 scroll-mt-24 rounded-xl border border-[#ded6c6] bg-[#fbfaf6] shadow-[0_8px_28px_rgba(54,58,47,0.045)]" aria-labelledby="wisdom-import-heading">
       <div className="border-b border-[#e8e2d6] px-5 py-5 sm:px-7">
         <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-start gap-3"><span className="grid size-11 shrink-0 place-items-center rounded-lg bg-[#183d32] text-[#c6a15b]"><CloudUpload size={20} /></span><div><p className="text-[10px] font-bold uppercase tracking-[0.17em] text-[#9a7941]">Import center</p><h2 id="wisdom-import-heading" className="mt-1 font-serif text-2xl text-[#183d32]">Bring your book into the studio</h2><p className="mt-1 max-w-2xl text-sm leading-6 text-[#748078]">Your original file is saved privately. Extracted text and human edits are stored separately.</p><p className="mt-1 max-w-2xl text-xs leading-5 text-[#85887f]">OCR runs in your browser. Its language model is downloaded from the Tesseract CDN; document contents are not sent to that service.</p></div></div>
