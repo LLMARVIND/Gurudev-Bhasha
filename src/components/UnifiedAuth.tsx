@@ -7,13 +7,16 @@ type AuthMethod = 'choose' | 'email' | 'phone';
 
 const heroImage = '/gurudev-portrait.jpg';
 
-function getPostAuthPath() {
-  const requestedPath = new URLSearchParams(window.location.search).get('next');
+export function getPostAuthPath(requestedPath = new URLSearchParams(window.location.search).get('next')) {
   const allowedPaths = ['/sevak-registration', '/sevak/create-profile', '/sevak/my-profile', '/sevak-dashboard', '/admin', '/group-leader', '/sevak/panel'];
   const isWisdomStudioPath = requestedPath === '/wisdom-studio'
     || requestedPath === '/wisdom-studio/library'
     || /^\/wisdom-studio\/books\/[0-9a-f-]{36}$/i.test(requestedPath ?? '');
   return requestedPath && (allowedPaths.includes(requestedPath) || isWisdomStudioPath) ? requestedPath : '/role-redirect';
+}
+
+function getWisdomPath(destination: string) {
+  return `/gurudev-wisdom?next=${encodeURIComponent(destination)}`;
 }
 
 interface UnifiedAuthProps {
@@ -35,6 +38,7 @@ export default function UnifiedAuth({ initialMode }: UnifiedAuthProps) {
   const [isError, setIsError] = useState(false);
   const postAuthPath = getPostAuthPath();
   const postAuthUrl = new URL(postAuthPath, window.location.origin).toString();
+  const wisdomUrl = new URL(getWisdomPath(postAuthPath), window.location.origin).toString();
 
   const showError = (text: string) => {
     setIsError(true);
@@ -48,7 +52,7 @@ export default function UnifiedAuth({ initialMode }: UnifiedAuthProps) {
     try {
       const { error } = await supabase.auth.signInWithOAuth({
         provider,
-        options: { redirectTo: postAuthUrl },
+        options: { redirectTo: wisdomUrl },
       });
       if (error) {
         const providerName = provider === 'facebook' ? 'Facebook' : 'Google';
@@ -70,7 +74,7 @@ export default function UnifiedAuth({ initialMode }: UnifiedAuthProps) {
     try {
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'github',
-        options: { redirectTo: postAuthUrl },
+        options: { redirectTo: wisdomUrl },
       });
       if (error) {
         showError(`${error.message} Enable GitHub in Supabase Dashboard → Authentication → Providers → GitHub.`);
@@ -108,7 +112,7 @@ export default function UnifiedAuth({ initialMode }: UnifiedAuthProps) {
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (error) throw error;
-        window.location.assign(postAuthPath);
+        window.location.assign(getWisdomPath(postAuthPath));
       }
     } catch (error) {
       showError(error instanceof Error ? error.message : 'Authentication failed. Please try again.');
@@ -155,7 +159,7 @@ export default function UnifiedAuth({ initialMode }: UnifiedAuthProps) {
         type: 'sms',
       });
       if (error) throw error;
-      window.location.assign(postAuthPath);
+      window.location.assign(getWisdomPath(postAuthPath));
     } catch (error) {
       showError(error instanceof Error ? error.message : 'Unable to verify this OTP.');
     } finally {

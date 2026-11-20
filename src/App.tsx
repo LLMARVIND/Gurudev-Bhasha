@@ -20,7 +20,7 @@ import JoinModal from './components/JoinModal';
 import AdminDashboard from './components/AdminDashboard';
 import DevelopmentHistoryPage from './components/DevelopmentHistoryPage';
 import CodersDiaryPage from './components/CodersDiaryPage';
-import UnifiedAuth from './components/UnifiedAuth';
+import UnifiedAuth, { getPostAuthPath } from './components/UnifiedAuth';
 import Dashboard from './components/Dashboard';
 import ProtectedRoute from './components/ProtectedRoute';
 import UserPages from './components/UserPages';
@@ -34,6 +34,7 @@ import RoleDashboardGate, { AdminDashboardNavigation, GroupLeaderDashboard } fro
 import RoleSelectionPage from './components/RoleSelectionPage';
 import InstituteLandingPage from './components/InstituteLandingPage';
 import AttendancePortalPage from './components/AttendancePortalPage';
+import GurudevWisdom from './components/GurudevWisdom';
 import { STUDENTS_DATA } from './data/mockData';
 import { Student } from './types';
 
@@ -76,6 +77,11 @@ export default function App() {
 
   if (pathname === '/signup') {
     return <UnifiedAuth initialMode="signup" />;
+  }
+
+  if (pathname === '/gurudev-wisdom') {
+    const destination = getPostAuthPath(new URLSearchParams(window.location.search).get('next'));
+    return <ProtectedRoute>{(session) => <GurudevWisdom session={session} destination={destination} />}</ProtectedRoute>;
   }
 
   if (pathname === '/') {
