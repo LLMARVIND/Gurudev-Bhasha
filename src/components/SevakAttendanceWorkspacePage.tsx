@@ -14,7 +14,7 @@ export default function SevakAttendanceWorkspacePage({ session }: { session: Ses
     <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-800 sm:px-8 sm:py-12">
       <div className="mx-auto max-w-7xl">
         <header className="mb-8">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-700">Central HRMS · Attendance</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-700">Gurudev Bhasha · Attendance</p>
           <h1 className="mt-2 text-3xl font-semibold tracking-tight">Attendance workspace</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">Choose a focused workspace. Each page keeps the actions and information relevant to that task together.</p>
         </header>

@@ -65,7 +65,7 @@ export default function TestAccountSetupPanel({ session }: { session: Session | 
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement('a');
       link.href = url;
-      link.download = 'roopantaran-hrms-test-accounts.csv';
+      link.download = 'gurudev-bhasha-test-accounts.csv';
       link.click();
       URL.revokeObjectURL(url);
     } catch (cause) {

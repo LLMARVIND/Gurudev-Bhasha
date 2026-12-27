@@ -53,9 +53,9 @@ export default function AttendanceWorkspaceLayout({ session, pathname, children 
 
   return <div className="min-h-screen bg-slate-50 pt-10 font-sans text-slate-800 lg:grid lg:grid-cols-[260px_minmax(0,1fr)]">
     <aside className="sticky top-10 hidden h-[calc(100vh-2.5rem)] flex-col bg-[#101c32] px-4 pb-5 text-white lg:flex">
-      <a href="/sevak-attendance" className="flex min-h-[76px] items-center gap-3 border-b border-white/10 px-2" aria-label="Rupantaran Central HRMS attendance workspace">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/10 text-sm font-extrabold text-emerald-300">R</span>
-        <span className="min-w-0 leading-tight"><span className="block text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-300">ROOPANTARAN</span><span className="mt-1 block text-sm font-semibold">Central HRMS</span></span>
+      <a href="/sevak-attendance" className="flex min-h-[76px] items-center gap-3 border-b border-white/10 px-2" aria-label="Gurudev Bhasha attendance workspace">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/10 text-[10px] font-extrabold text-emerald-300">GB</span>
+        <span className="min-w-0 leading-tight"><span className="block text-sm font-semibold">Gurudev Bhasha</span><span className="mt-1 block text-[9px] text-slate-300">Gurudev’s Wisdom in Every Language</span></span>
       </a>
       <nav aria-label="Attendance workspace navigation" className="mt-2 flex-1 space-y-1 overflow-y-auto py-2">{navItems()}</nav>
       {session && <button type="button" onClick={() => void signOut()} disabled={signingOut} className="mt-4 rounded-lg border border-white/10 px-3 py-2.5 text-left text-xs font-semibold text-slate-300 hover:bg-white/10 disabled:opacity-50">{signingOut ? 'Signing out…' : `Sign out${name ? ` · ${name}` : ''}`}</button>}
@@ -65,13 +65,13 @@ export default function AttendanceWorkspaceLayout({ session, pathname, children 
       <header className="sticky top-10 z-30 flex h-[76px] items-center justify-between border-b border-slate-200 bg-white px-4 shadow-sm sm:px-6 lg:px-8">
         <div className="flex min-w-0 items-center gap-3">
           <button type="button" aria-label={menuOpen ? 'Close attendance menu' : 'Open attendance menu'} aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)} className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-slate-200 text-[#101c32] hover:bg-slate-50 lg:hidden">{menuOpen ? <X size={20} /> : <Menu size={20} />}</button>
-          <span className="min-w-0"><span className="block truncate text-[10px] font-bold uppercase tracking-[0.18em] text-emerald-700">ROOPANTARAN</span><span className="block truncate text-sm font-semibold text-[#101c32] sm:text-base">Central HRMS · Attendance</span></span>
+          <span className="min-w-0"><span className="block truncate text-sm font-semibold text-[#101c32]">Gurudev Bhasha</span><span className="hidden truncate text-[10px] text-slate-500 sm:block">Gurudev’s Wisdom in Every Language</span></span>
         </div>
         <div className="ml-3 flex items-center gap-3">{name && <span className="hidden max-w-48 truncate text-sm font-medium text-slate-600 sm:block">{name}</span>}{session && <button type="button" onClick={() => void signOut()} disabled={signingOut} className="rounded-lg bg-[#101c32] px-3 py-2 text-xs font-semibold text-white hover:bg-slate-700 disabled:opacity-50 sm:hidden">{signingOut ? '…' : 'Sign out'}</button>}</div>
       </header>
       {menuOpen && <div className="fixed inset-x-0 bottom-0 top-10 z-50 bg-slate-950/40 lg:hidden" onClick={() => setMenuOpen(false)}>
         <aside className="h-full w-[min(86vw,320px)] overflow-y-auto bg-[#101c32] px-4 pb-6 text-white shadow-2xl" onClick={(event) => event.stopPropagation()}>
-          <div className="flex min-h-[76px] items-center justify-between border-b border-white/10 px-2"><a href="/sevak-attendance" className="text-sm font-semibold">ROOPANTARAN <span className="text-emerald-300">· Central HRMS</span></a><button type="button" onClick={() => setMenuOpen(false)} aria-label="Close attendance menu" className="rounded-lg p-2 hover:bg-white/10"><X size={19} /></button></div>
+          <div className="flex min-h-[76px] items-center justify-between gap-2 border-b border-white/10 px-2"><a href="/sevak-attendance" className="min-w-0"><span className="block text-sm font-semibold">Gurudev Bhasha</span><span className="mt-1 block text-[10px] text-slate-300">Gurudev’s Wisdom in Every Language</span></a><button type="button" onClick={() => setMenuOpen(false)} aria-label="Close attendance menu" className="rounded-lg p-2 hover:bg-white/10"><X size={19} /></button></div>
           <nav aria-label="Attendance workspace navigation" className="mt-2 space-y-1">{navItems(true)}</nav>
         </aside>
       </div>}

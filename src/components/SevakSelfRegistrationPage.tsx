@@ -545,10 +545,11 @@ export default function SevakSelfRegistrationPage({ page }: SevakSelfRegistratio
       <main className="flex min-h-screen items-center justify-center bg-[#f8f7f3] px-5 py-12 text-[#263238] sm:px-8">
         <section className="w-full max-w-3xl rounded-3xl border border-[#e8e1d1] bg-white px-6 py-10 text-center shadow-[0_24px_80px_rgba(30,48,48,0.1)] sm:px-12 sm:py-14">
           <h1 className="mt-4 font-serif text-3xl leading-tight text-[#2b4149] sm:text-4xl md:text-5xl">
-            ⭐ ROOPANTARAN (Central HR)
+            Gurudev Bhasha
           </h1>
-          <p className="mx-auto mt-5 max-w-2xl text-sm leading-7 text-[#68787c] sm:text-base sm:leading-8">
-            Welcome back. Sign in to continue your seva and connect with the Central HR workspace.
+          <p className="mt-3 text-sm font-medium text-[#52685b] sm:text-base">Gurudev’s Wisdom in Every Language</p>
+          <p className="mx-auto mt-3 max-w-2xl text-sm leading-7 text-[#68787c] sm:text-base sm:leading-8">
+            Welcome back. Sign in to continue to your Sevak profile.
           </p>
           <p className="mt-6 text-xs font-semibold uppercase tracking-[0.2em] text-[#9b742c] sm:text-sm">
             MIND IN THE PRESENT MOMENT

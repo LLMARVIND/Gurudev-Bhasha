@@ -280,9 +280,9 @@ export default function WisdomStudio({ session, bookId }: WisdomStudioProps) {
   const header = (
     <header className="sticky top-0 z-20 border-b border-[#e7e1d5] bg-[#f7f4ec]/95 backdrop-blur">
       <div className="mx-auto flex min-h-[72px] max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-7">
-        <a href={studioPath} className="flex items-center gap-3" aria-label="AOL Wisdom Studio home">
+        <a href={studioPath} className="flex min-w-0 items-center gap-3" aria-label="Gurudev Bhasha home">
           <span className="grid size-10 place-items-center rounded-full bg-[#183d32] text-[#c6a15b]"><BookOpen size={20} /></span>
-          <span className="leading-tight"><span className="block font-serif text-base font-semibold text-[#183d32]">AOL Wisdom Studio</span><span className="hidden text-[10px] font-semibold uppercase tracking-[0.16em] text-[#788078] sm:block">Preserve the wisdom. Connect the world.</span></span>
+          <span className="min-w-0 leading-tight"><span className="block whitespace-nowrap font-serif text-sm font-semibold text-[#183d32] sm:text-base">Gurudev Bhasha</span><span className="hidden whitespace-nowrap text-[10px] font-semibold text-[#788078] sm:block">Gurudev’s Wisdom in Every Language</span></span>
         </a>
         <nav className="flex items-center gap-1 sm:gap-2" aria-label="Studio navigation">
           <a href={studioPath} aria-current={!bookId && !isLibrary ? 'page' : undefined} className={`hidden min-h-10 items-center gap-2 rounded-md px-3 text-sm font-medium sm:inline-flex ${!bookId && !isLibrary ? 'bg-[#e9e6db] text-[#183d32]' : 'text-[#51645a] hover:bg-[#ece8dd]'}`}><BookOpen size={16} />Overview</a>
@@ -384,7 +384,7 @@ export default function WisdomStudio({ session, bookId }: WisdomStudioProps) {
               <div aria-hidden="true" className="absolute -right-24 -top-36 -z-10 size-[29rem] rounded-full border border-white/10" />
               <div aria-hidden="true" className="absolute -right-6 -top-28 -z-10 size-[22rem] rounded-full border border-[#c6a15b]/30" />
               <div className="relative z-10 max-w-3xl">
-                <p className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-[#d9bb7a]"><Sparkles size={14} />AOL Wisdom Studio</p>
+                <p className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-[#d9bb7a]"><Sparkles size={14} />Gurudev Bhasha</p>
                 <h1 className="mt-5 max-w-2xl font-serif text-4xl leading-[1.08] sm:text-5xl">Wisdom, carried forward.</h1>
                 <p className="mt-4 max-w-xl text-sm leading-7 text-[#d0d8ce] sm:text-base">A thoughtful space to preserve original teachings, shape translations, and prepare each book for human review.</p>
                 <div className="mt-7 flex flex-wrap gap-3">
@@ -430,7 +430,7 @@ export default function WisdomStudio({ session, bookId }: WisdomStudioProps) {
           </>
         ) : (
           <div className="flex flex-wrap items-end justify-between gap-5">
-            <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#9a7941]">Your editorial workspace</p><h1 className="mt-2 font-serif text-3xl leading-tight text-[#183d32] sm:text-4xl">Your book library</h1><p className="mt-3 max-w-xl text-sm leading-6 text-[#68746d]">Every book, chapter, and translation project in one considered space.</p></div>
+            <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#9a7941]">Gurudev Bhasha</p><h1 className="mt-2 font-serif text-3xl leading-tight text-[#183d32] sm:text-4xl">Your wisdom library</h1><p className="mt-2 text-sm font-medium text-[#52685b]">Gurudev’s Wisdom in Every Language</p><p className="mt-2 max-w-xl text-sm leading-6 text-[#68746d]">Every book, chapter, and translation project in one considered space.</p></div>
             <button type="button" onClick={() => { setShowBookForm(true); setError(''); }} className="inline-flex min-h-11 items-center gap-2 rounded-md bg-[#183d32] px-4 text-sm font-semibold text-white transition hover:bg-[#244e41]"><Plus size={17} />Create a book</button>
           </div>
         )}

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { ArrowRight, CalendarCheck2, ClipboardList, FileHeart, HeartHandshake, Menu, UserRound, X } from 'lucide-react';
+import { ArrowRight, CalendarCheck2, ClipboardList, Eye, EyeOff, FileHeart, HeartHandshake, Menu, UserRound, X } from 'lucide-react';
 import { supabase } from '../supabase';
 
 type AuthMode = 'login' | 'signup';
@@ -30,6 +30,8 @@ export default function UnifiedAuth({ initialMode }: UnifiedAuthProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
   const [otpSent, setOtpSent] = useState(false);
@@ -177,7 +179,7 @@ export default function UnifiedAuth({ initialMode }: UnifiedAuthProps) {
       {mode === 'signup' && (
         <>
           <div className="border-b border-[#e8e1d1] bg-[#f8f7f3] px-4 py-3 sm:px-8 lg:px-12">
-            <nav aria-label="Central HR tools" className="mx-auto grid max-w-7xl grid-cols-2 gap-2 sm:gap-3 md:grid-cols-4">
+            <nav aria-label="Sevak tools" className="mx-auto grid max-w-7xl grid-cols-2 gap-2 sm:gap-3 md:grid-cols-4">
               {[
                 { title: 'Attendance', href: '/sevak-attendance', icon: CalendarCheck2 },
                 { title: 'Leave Management', href: '/sevak-dashboard/leave', icon: ClipboardList },
@@ -192,9 +194,9 @@ export default function UnifiedAuth({ initialMode }: UnifiedAuthProps) {
           </div>
           <header className="relative z-20 border-b border-[#e8e8e8] bg-white">
             <div className="mx-auto flex min-h-[76px] max-w-7xl items-center justify-between px-5 sm:px-8 lg:px-12">
-              <a href="/" className="flex items-center gap-3" aria-label="Central Human Resources home">
+              <a href="/" className="flex items-center gap-3" aria-label="Gurudev Bhasha home">
                 <span className="grid h-11 w-11 place-items-center rounded-full border border-[#dfb252] text-[#bf8c25]"><HeartHandshake size={22} strokeWidth={1.7} /></span>
-                <span className="leading-tight"><span className="block text-[11px] font-medium uppercase tracking-[0.21em] text-[#768187]">Art of Living</span><span className="mt-1 block text-xs font-semibold uppercase tracking-[0.08em] text-[#273943] sm:text-base sm:tracking-[0.11em]">Central Human Resources</span></span>
+                <span className="min-w-0 leading-tight"><span className="block truncate text-sm font-semibold text-[#273943] sm:text-base">Gurudev Bhasha</span><span className="mt-0.5 block max-w-[190px] truncate text-[9px] text-[#768187] sm:max-w-none sm:text-xs">Gurudev’s Wisdom in Every Language</span></span>
               </a>
               <button type="button" aria-label={menuOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)} className="rounded-md p-2 text-[#34454d] md:hidden">{menuOpen ? <X size={23} /> : <Menu size={23} />}</button>
               <nav aria-label="Main navigation" className={`${menuOpen ? 'absolute inset-x-0 top-full flex border-t border-[#eee] bg-white px-5 py-4 shadow-lg' : 'hidden'} flex-col gap-4 text-sm font-medium text-[#485a61] md:static md:flex md:flex-row md:items-center md:gap-5 md:border-0 md:bg-transparent md:p-0 md:shadow-none lg:gap-7`}>
@@ -221,14 +223,17 @@ export default function UnifiedAuth({ initialMode }: UnifiedAuthProps) {
                   <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-b from-[#182c35]/75 via-[#182c35]/55 to-[#182c35]/85" />
                 </>
               )}
-              {mode === 'signup' && <p className="mb-4 text-[11px] font-semibold uppercase tracking-[0.24em] text-[#f0d391] sm:text-xs">Central Human Resources · Seva</p>}
+              {mode === 'signup' && <p className="mb-4 text-[11px] font-semibold uppercase tracking-[0.24em] text-[#f0d391] sm:text-xs">Seva community</p>}
               <h1 className="font-serif text-3xl leading-[1.12] text-white sm:text-4xl md:text-5xl xl:text-[3.35rem]">
-                ⭐ ROOPANTARAN (Central HR)
+                Gurudev Bhasha
               </h1>
-              <p className="mx-auto mt-5 max-w-xl text-sm leading-7 text-white/85 sm:text-base sm:leading-8">
+              <p className="mx-auto mt-4 max-w-xl text-base leading-7 text-white/90 sm:text-lg sm:leading-8">
+                Gurudev’s Wisdom in Every Language
+              </p>
+              <p className="mx-auto mt-2 max-w-xl text-sm leading-7 text-white/75 sm:text-base sm:leading-8">
                 {mode === 'login'
-                  ? 'Welcome back. Sign in to continue your seva and connect with the Central HR workspace.'
-                  : 'Create an account to begin your seva and connect with the Central HR workspace.'}
+                  ? 'Welcome back. Sign in to continue your seva.'
+                  : 'Create an account to begin your seva.'}
               </p>
               <div className="mt-6 flex items-center justify-center gap-3 text-xs font-semibold uppercase tracking-[0.17em] text-[#f0d391] sm:text-sm">
                 <span>MIND IN THE PRESENT MOMENT</span><span aria-hidden="true" className="h-px w-9 bg-[#c59a4a]" />
@@ -239,7 +244,7 @@ export default function UnifiedAuth({ initialMode }: UnifiedAuthProps) {
             </section>
 
         <section aria-label={mode === 'login' ? 'Sign in' : 'Sign up'} className="mx-auto w-full max-w-[29rem] rounded-2xl border border-white/60 bg-white p-5 text-[#263238] shadow-[0_24px_80px_rgba(10,27,32,0.32)] sm:p-7 lg:p-8">
-          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#a57d31]">Art of Living · Central HR</p>
+          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#a57d31]">Gurudev Bhasha</p>
           <h2 className="mt-2 font-serif text-2xl font-semibold text-[#2b4149] sm:text-[1.75rem]">
             {mode === 'login' ? 'Welcome back' : 'Create your account'}
           </h2>
@@ -263,8 +268,8 @@ export default function UnifiedAuth({ initialMode }: UnifiedAuthProps) {
               </div>
               <form onSubmit={handleEmail} className="space-y-4">
                 <label className="block space-y-1.5 text-sm font-medium text-[#485a61]"><span>Email address</span><input required type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(event) => setEmail(event.target.value)} className="w-full rounded-xl border border-[#d9e0dc] bg-[#fbfcfa] px-3.5 py-3 text-[#263238] outline-none transition placeholder:text-[#9aa5a4] focus:border-[#bd8d36] focus:ring-4 focus:ring-[#bd8d36]/10" /></label>
-                <label className="block space-y-1.5 text-sm font-medium text-[#485a61]"><span>Password</span><input required type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} placeholder="Enter your password" value={password} onChange={(event) => setPassword(event.target.value)} className="w-full rounded-xl border border-[#d9e0dc] bg-[#fbfcfa] px-3.5 py-3 text-[#263238] outline-none transition placeholder:text-[#9aa5a4] focus:border-[#bd8d36] focus:ring-4 focus:ring-[#bd8d36]/10" /></label>
-                {mode === 'signup' && <label className="block space-y-1.5 text-sm font-medium text-[#485a61]"><span>Confirm password</span><input required type="password" autoComplete="new-password" placeholder="Enter your password again" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className="w-full rounded-xl border border-[#d9e0dc] bg-[#fbfcfa] px-3.5 py-3 text-[#263238] outline-none transition placeholder:text-[#9aa5a4] focus:border-[#bd8d36] focus:ring-4 focus:ring-[#bd8d36]/10" /></label>}
+                <label className="block space-y-1.5 text-sm font-medium text-[#485a61"><span>Password</span><span className="relative block"><input required type={showPassword ? 'text' : 'password'} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} placeholder="Enter your password" value={password} onChange={(event) => setPassword(event.target.value)} className="w-full rounded-xl border border-[#d9e0dc] bg-[#fbfcfa] py-3 pl-3.5 pr-12 text-[#263238] outline-none transition placeholder:text-[#9aa5a4] focus:border-[#bd8d36] focus:ring-4 focus:ring-[#bd8d36]/10" /><button type="button" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} className="absolute inset-y-0 right-0 inline-flex min-h-11 min-w-11 items-center justify-center rounded-r-xl text-[#768187] transition hover:text-[#78591d] focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-[#bd8d36]"><span className="sr-only">{showPassword ? 'Hide password' : 'Show password'}</span>{showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}</button></span></label>
+                {mode === 'signup' && <label className="block space-y-1.5 text-sm font-medium text-[#485a61]"><span>Confirm password</span><span className="relative block"><input required type={showConfirmPassword ? 'text' : 'password'} autoComplete="new-password" placeholder="Enter your password again" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className="w-full rounded-xl border border-[#d9e0dc] bg-[#fbfcfa] py-3 pl-3.5 pr-12 text-[#263238] outline-none transition placeholder:text-[#9aa5a4] focus:border-[#bd8d36] focus:ring-4 focus:ring-[#bd8d36]/10" /><button type="button" onClick={() => setShowConfirmPassword((visible) => !visible)} aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'} aria-pressed={showConfirmPassword} className="absolute inset-y-0 right-0 inline-flex min-h-11 min-w-11 items-center justify-center rounded-r-xl text-[#768187] transition hover:text-[#78591d] focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-[#bd8d36]"><span className="sr-only">{showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}</span>{showConfirmPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}</button></span></label>}
                 <button type="submit" disabled={loading} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#bd8d36] px-4 py-3 text-sm font-bold text-white shadow-[0_8px_20px_rgba(189,141,54,0.22)] transition hover:bg-[#a77825] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#78591d] disabled:cursor-wait disabled:opacity-60">{loading ? 'Please wait…' : mode === 'login' ? 'Login' : 'Create Account'}{!loading && <ArrowRight size={16} aria-hidden="true" />}</button>
               </form>
               <button type="button" onClick={() => { setMethod('phone'); resetMessage(); }} className="mt-3 w-full py-1 text-center text-xs font-semibold text-[#9b742c] transition hover:text-[#78591d]">Sign in with phone instead</button>
@@ -295,7 +300,7 @@ export default function UnifiedAuth({ initialMode }: UnifiedAuthProps) {
             <button type="button" disabled={loading} onClick={handleGitHubOAuth} className="min-h-10 rounded-xl border border-[#dce2de] bg-white px-2 py-2.5 text-xs font-semibold text-[#485a61] transition hover:border-[#bd8d36] hover:bg-[#fcfbf7] disabled:cursor-wait disabled:opacity-60">GitHub</button>
           </div>
           <p className="mt-5 border-t border-[#ece9e2] pt-4 text-center text-sm text-[#68787c]">
-            {mode === 'login' ? <>New to Central HR? <button type="button" onClick={() => { setMode('signup'); setMethod('email'); resetMessage(); }} className="font-semibold text-[#9b742c] transition hover:text-[#78591d]">Create an account</button></> : <>Already have an account? <button type="button" onClick={() => { setMode('login'); setMethod('email'); resetMessage(); }} className="font-semibold text-[#9b742c] transition hover:text-[#78591d]">Sign in</button></>}
+            {mode === 'login' ? <>New to Gurudev Bhasha? <button type="button" onClick={() => { setMode('signup'); setMethod('email'); resetMessage(); }} className="font-semibold text-[#9b742c] transition hover:text-[#78591d]">Create an account</button></> : <>Already have an account? <button type="button" onClick={() => { setMode('login'); setMethod('email'); resetMessage(); }} className="font-semibold text-[#9b742c] transition hover:text-[#78591d]">Sign in</button></>}
           </p>
           <p className="mt-3 text-center text-xs text-[#768187]">Register as a Sevak? <a href="/sevak/register" className="font-semibold text-[#9b742c] transition hover:text-[#78591d]">Open the Sevak portal</a></p>
         </section>

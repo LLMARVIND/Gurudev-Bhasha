@@ -408,8 +408,9 @@ export default function AiSecretaryPage() {
           <div className="flex flex-wrap items-end justify-between gap-5">
             <div>
               <p className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.22em] text-[#e0c785]">
-                <Sparkles size={14} /> Rupantaran · Central HRMS
+                <Sparkles size={14} /> Gurudev Bhasha
               </p>
+              <p className="mt-1 text-xs text-white/65">Gurudev’s Wisdom in Every Language</p>
               <h1 className="mt-3 font-serif text-3xl sm:text-4xl">AI Personal Secretary</h1>
               <p className="mt-3 max-w-xl text-sm leading-6 text-white/70">
                 Keep your seva, meetings and daily practice moving with one calm, focused task list.
